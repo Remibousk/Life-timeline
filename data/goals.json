@@ -1,0 +1,131 @@
+[
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440001",
+    "title": "Complete Master's Degree",
+    "description": "Pursue a Master's degree in Computer Science focusing on AI and Machine Learning",
+    "startDate": "2024-10-27T00:00:00.000Z",
+    "targetDate": "2026-07-04T00:00:00.000Z",
+    "status": "in-progress",
+    "category": "education",
+    "color": "#3b82f6",
+    "progress": 25,
+    "tags": [
+      "education",
+      "career",
+      "AI"
+    ],
+    "priority": "high",
+    "notes": "Researching programs and preparing application materials",
+    "createdAt": "2024-01-15T10:30:00.000Z",
+    "updatedAt": "2026-01-07T11:16:34.534Z"
+  },
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440002",
+    "title": "Build Startup MVP",
+    "description": "Launch minimum viable product for SaaS platform",
+    "startDate": "2024-01-01T00:00:00.000Z",
+    "targetDate": "2025-06-30T00:00:00.000Z",
+    "status": "in-progress",
+    "category": "work",
+    "color": "#8b5cf6",
+    "progress": 60,
+    "tags": [
+      "startup",
+      "product",
+      "MVP"
+    ],
+    "priority": "high",
+    "notes": "Currently in beta testing phase",
+    "createdAt": "2024-01-01T09:00:00.000Z",
+    "updatedAt": "2024-12-18T16:45:00.000Z"
+  },
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440003",
+    "title": "Run a Marathon",
+    "description": "Train for and complete a full marathon (26.2 miles)",
+    "startDate": "2025-10-12T00:00:00.000Z",
+    "targetDate": "2026-02-09T00:00:00.000Z",
+    "status": "in-progress",
+    "category": "health",
+    "color": "#10b981",
+    "progress": 15,
+    "tags": [
+      "fitness",
+      "running",
+      "health"
+    ],
+    "priority": "medium",
+    "notes": "Following Hal Higdon training program",
+    "createdAt": "2024-10-20T08:00:00.000Z",
+    "updatedAt": "2026-01-13T07:31:08.824Z"
+  },
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440004",
+    "title": "Learn Spanish",
+    "description": "Achieve conversational fluency in Spanish",
+    "startDate": "2024-01-21T00:00:00.000Z",
+    "targetDate": "2025-12-31T00:00:00.000Z",
+    "status": "in-progress",
+    "category": "personal",
+    "color": "#f59e0b",
+    "progress": 40,
+    "tags": [
+      "language",
+      "personal-growth"
+    ],
+    "priority": "low",
+    "notes": "Using Duolingo and taking weekly classes",
+    "createdAt": "2024-01-15T11:00:00.000Z",
+    "updatedAt": "2026-01-07T11:33:12.758Z"
+  },
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440005",
+    "title": "Save for House Down Payment",
+    "description": "Save $100,000 for down payment on first home",
+    "startDate": "2022-12-25T00:00:00.000Z",
+    "targetDate": "2026-12-24T00:00:00.000Z",
+    "status": "in-progress",
+    "category": "finance",
+    "color": "#06b6d4",
+    "progress": 65,
+    "tags": [
+      "savings",
+      "real-estate"
+    ],
+    "priority": "high",
+    "notes": "Currently at $65,000 saved",
+    "createdAt": "2023-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-13T07:30:53.012Z"
+  },
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440006",
+    "title": "Visit Japan",
+    "description": "Two-week trip to Japan visiting Tokyo, Kyoto, and Osaka",
+    "startDate": "2025-03-01T00:00:00.000Z",
+    "targetDate": "2025-04-15T00:00:00.000Z",
+    "status": "not-started",
+    "category": "travel",
+    "color": "#ec4899",
+    "progress": 0,
+    "tags": [
+      "travel",
+      "vacation",
+      "culture"
+    ],
+    "priority": "medium",
+    "notes": "Planning to go during cherry blossom season",
+    "createdAt": "2024-11-01T15:30:00.000Z",
+    "updatedAt": "2024-11-01T15:30:00.000Z"
+  },
+  {
+    "title": "testing new event",
+    "description": "this is a description",
+    "startDate": "2026-01-06T00:00:00.000Z",
+    "targetDate": "2026-01-10T00:00:00.000Z",
+    "tags": [],
+    "dependencies": [],
+    "id": "6b983277-7853-4bbf-97a2-711aa8a09a42",
+    "createdAt": "2026-01-07T11:38:52.976Z",
+    "updatedAt": "2026-01-07T11:38:52.976Z"
+  }
+]
