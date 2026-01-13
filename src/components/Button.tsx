@@ -59,7 +59,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       'transition-colors select-none',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--theme-border-brand)]',
       'disabled:cursor-not-allowed disabled:opacity-60',
-      isIconKind ? 'rounded-full' : 'rounded-2xl',
+      isIconKind ? 'rounded' : 'rounded-2xl',
     ]
       .join(' ')
       .trim();

@@ -13,7 +13,7 @@ type SortDirection = 'asc' | 'desc';
 
 export function ListView() {
   const { getGoalsWithMilestones } = useTimeline();
-  const { openAddEventModal, selectGoal } = useUI();
+  const { openAddEventModal, openEventFullScreen, selectGoal } = useUI();
   const { filters } = useView();
   
   const [sortField, setSortField] = useState<SortField>('startDate');
@@ -68,7 +68,7 @@ export function ListView() {
   
   const handleGoalClick = (goal: GoalWithMilestones) => {
     selectGoal(goal.id);
-    openAddEventModal(goal.id);
+    openEventFullScreen(goal.id);
   };
   
   const SortIcon = ({ field }: { field: SortField }) => {
@@ -89,8 +89,8 @@ export function ListView() {
   };
 
   return (
-    <div className="flex flex-col h-full p-6">
-      <div className="bg-[var(--theme-elevation-low)] rounded-lg border border-[var(--theme-border-neutral-default)] shadow-sm overflow-hidden flex flex-col flex-1">
+    <div className="flex flex-col h-full">
+      <div className="bg-[var(--theme-elevation-low)] overflow-hidden flex flex-col flex-1">
         {/* Table header */}
         <div className="bg-[var(--theme-background-neutral-default)] border-b border-[var(--theme-border-neutral-default)]">
           <div className="grid grid-cols-[1fr_140px_140px_100px] gap-4 px-4 py-3 text-xs font-semibold text-[var(--theme-text-low)] uppercase tracking-wide">

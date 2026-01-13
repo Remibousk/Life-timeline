@@ -7,6 +7,7 @@ import { TimelineView } from '@/components/views/TimelineView';
 import { ListView } from '@/components/views/ListView';
 import { MilestoneModal } from '@/components/modals/MilestoneModal';
 import { AddEventModal } from '@/components/modals/AddEventModal';
+import { EventFullScreen } from '@/components/views/EventFullScreen';
 import { Plus } from 'lucide-react';
 import { useUI } from '@/contexts/UIContext';
 import { Button } from '@/components/Button';
@@ -18,10 +19,10 @@ export default function Home() {
   const { openAddEventModal } = useUI();
   
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--theme-elevation-default)] text-[var(--theme-text-default)]">
+    <div className="flex h-screen flex-col bg-[var(--theme-elevation-default)] text-[var(--theme-text-default)]">
       {/* Header */}
       <header className="bg-[var(--theme-elevation-low)] border-b border-[var(--theme-border-neutral-default)] shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4">
+        <div className="px-6 py-4">
           <div className="flex items-center justify-between gap-6">
             {/* Left: wordmark */}
             <div>
@@ -56,7 +57,7 @@ export default function Home() {
       </header>
       
       {/* Main content */}
-      <main className="flex-1 overflow-auto">
+      <main className="flex-1 min-h-0 overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center h-64">
             <div className="text-[var(--theme-text-low)]">Loading...</div>
@@ -81,6 +82,7 @@ export default function Home() {
       {/* Modals */}
       <MilestoneModal />
       <AddEventModal />
+      <EventFullScreen />
     </div>
   );
 }

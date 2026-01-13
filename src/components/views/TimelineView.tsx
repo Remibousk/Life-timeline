@@ -3,20 +3,28 @@
 import { useTimeline } from '@/contexts/TimelineContext';
 import { useUI } from '@/contexts/UIContext';
 import { useView } from '@/contexts/ViewContext';
-import { ZoomIn, ZoomOut } from 'lucide-react';
+import { ZoomIn, ZoomOut, ChevronDown, ChevronRight } from 'lucide-react';
 import { useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { Button } from '@/components/Button';
 import { goalsApi } from '@/lib/api';
+import { GoalWithMilestones } from '@/types/goals';
+
+interface FlattenedGoal {
+  goal: GoalWithMilestones;
+  depth: number;
+  hasChildren: boolean;
+}
 
 export function TimelineView() {
   const { getGoalsWithMilestones, refreshData } = useTimeline();
-  const { openAddEventModal, selectGoal } = useUI();
+  const { openAddEventModal, openEventFullScreen, selectGoal } = useUI();
   const { filters, zoomLevel, zoomIn, zoomOut, adjustZoom } = useView();
   const containerRef = useRef<HTMLDivElement>(null);
   const timelineContainerRef = useRef<HTMLDivElement>(null);
   const [scrollToToday, setScrollToToday] = useState(true);
   const [dragging, setDragging] = useState<{ goalId: string; type: 'start' | 'end' | 'move'; initialX: number; initialLeft: number; initialWidth: number } | null>(null);
   const [dragStartPos, setDragStartPos] = useState<{ x: number; y: number } | null>(null);
+  const [collapsedGoals, setCollapsedGoals] = useState<Set<string>>(new Set());
   
   const goals = getGoalsWithMilestones();
   
@@ -28,9 +36,141 @@ export function TimelineView() {
     return true;
   });
   
+  // Build children map for dependency hierarchy
+  const childrenMap = useMemo(() => {
+    const goalMap = new Map(filteredGoals.map(g => [g.id, g]));
+    const map = new Map<string, string[]>();
+    
+    filteredGoals.forEach(goal => {
+      if (goal.dependencies && goal.dependencies.length > 0) {
+        goal.dependencies.forEach(parentId => {
+          if (goalMap.has(parentId)) {
+            const children = map.get(parentId) || [];
+            children.push(goal.id);
+            map.set(parentId, children);
+          }
+        });
+      }
+    });
+    
+    return map;
+  }, [filteredGoals]);
+
+  // Precompute total descendant counts for each goal (used for collapsed indicators)
+  const descendantCountMap = useMemo(() => {
+    const cache = new Map<string, number>();
+
+    const countDescendants = (goalId: string, visited = new Set<string>()): number => {
+      if (cache.has(goalId)) return cache.get(goalId)!;
+      if (visited.has(goalId)) return 0; // break cycles
+      visited.add(goalId);
+
+      const children = childrenMap.get(goalId) || [];
+      let count = children.length;
+
+      for (const childId of children) {
+        count += countDescendants(childId, visited);
+      }
+
+      cache.set(goalId, count);
+      return count;
+    };
+
+    const map = new Map<string, number>();
+    filteredGoals.forEach(goal => {
+      map.set(goal.id, countDescendants(goal.id));
+    });
+
+    return map;
+  }, [childrenMap, filteredGoals]);
+  
+  // Organize goals by dependency hierarchy
+  const flattenedGoals = useMemo((): FlattenedGoal[] => {
+    const goalMap = new Map(filteredGoals.map(g => [g.id, g]));
+    const visited = new Set<string>();
+    const result: FlattenedGoal[] = [];
+    
+    // Build set of goals that have parents
+    const hasParent = new Set<string>();
+    filteredGoals.forEach(goal => {
+      if (goal.dependencies && goal.dependencies.length > 0) {
+        goal.dependencies.forEach(parentId => {
+          if (goalMap.has(parentId)) {
+            hasParent.add(goal.id);
+          }
+        });
+      }
+    });
+
+    // Helper: check if a goal has a collapsed ancestor in the dependency chain
+    const hasCollapsedAncestor = (goalId: string, visitedChain = new Set<string>()): boolean => {
+      if (visitedChain.has(goalId)) return false; // break cycles
+      visitedChain.add(goalId);
+
+      const goal = goalMap.get(goalId);
+      if (!goal || !goal.dependencies || goal.dependencies.length === 0) return false;
+
+      for (const parentId of goal.dependencies) {
+        if (!goalMap.has(parentId)) continue;
+        if (collapsedGoals.has(parentId)) return true;
+        if (hasCollapsedAncestor(parentId, visitedChain)) return true;
+      }
+
+      return false;
+    };
+    
+    // Recursive function to flatten the tree
+    const addGoalAndChildren = (goalId: string, depth: number) => {
+      if (visited.has(goalId)) return;
+      visited.add(goalId);
+      
+      const goal = goalMap.get(goalId);
+      if (!goal) return;
+      
+      const children = childrenMap.get(goalId) || [];
+      result.push({ goal, depth, hasChildren: children.length > 0 });
+      
+      // Add children only if not collapsed
+      if (!collapsedGoals.has(goalId)) {
+        children.forEach(childId => {
+          addGoalAndChildren(childId, depth + 1);
+        });
+      }
+    };
+    
+    // Start with root goals (those without parents in the filtered set)
+    filteredGoals.forEach(goal => {
+      if (!hasParent.has(goal.id)) {
+        addGoalAndChildren(goal.id, 0);
+      }
+    });
+    
+    // Add any remaining goals that weren't reached (e.g. circular dependencies),
+    // but skip goals that are descendants of a collapsed parent so they stay hidden
+    filteredGoals.forEach(goal => {
+      if (!visited.has(goal.id) && !hasCollapsedAncestor(goal.id)) {
+        addGoalAndChildren(goal.id, 0);
+      }
+    });
+    
+    return result;
+  }, [filteredGoals, childrenMap, collapsedGoals]);
+  
+  const toggleCollapse = (goalId: string) => {
+    setCollapsedGoals(prev => {
+      const next = new Set(prev);
+      if (next.has(goalId)) {
+        next.delete(goalId);
+      } else {
+        next.add(goalId);
+      }
+      return next;
+    });
+  };
+  
   // Calculate timeline bounds
   const { startDate, endDate, totalDays } = useMemo(() => {
-    if (filteredGoals.length === 0) {
+    if (flattenedGoals.length === 0) {
       const today = new Date();
       const start = new Date(today);
       start.setMonth(start.getMonth() - 6);
@@ -44,7 +184,7 @@ export function TimelineView() {
       };
     }
     
-    const allDates = filteredGoals.flatMap(g => [
+    const allDates = flattenedGoals.flatMap(({ goal: g }) => [
       new Date(g.startDate),
       new Date(g.targetDate),
       ...g.milestones.map(m => new Date(m.dueDate))
@@ -65,7 +205,7 @@ export function TimelineView() {
       endDate: end,
       totalDays: Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
     };
-  }, [filteredGoals]);
+  }, [flattenedGoals]);
   
   // Calculate pixel positions
   const timelineWidth = totalDays * zoomLevel.scale;
@@ -103,7 +243,7 @@ export function TimelineView() {
     if (!dragging) return;
     
     const deltaX = e.clientX - dragging.initialX;
-    const goal = filteredGoals.find(g => g.id === dragging.goalId);
+    const goal = flattenedGoals.find(fg => fg.goal.id === dragging.goalId)?.goal;
     if (!goal) return;
     
     let newLeft = dragging.initialLeft;
@@ -138,12 +278,12 @@ export function TimelineView() {
     const deltaY = Math.abs(e.clientY - dragStartPos.y);
     const wasDragged = deltaX > 3 || deltaY > 3; // Threshold of 3px
 
-    // If it was just a click (not a drag), open the modal
+    // If it was just a click (not a drag), open the event fullscreen
     if (!wasDragged && dragging.type === 'move') {
-      const goal = filteredGoals.find(g => g.id === dragging.goalId);
-      if (goal) {
-        selectGoal(goal.id);
-        openAddEventModal(goal.id);
+      const goalItem = flattenedGoals.find(fg => fg.goal.id === dragging.goalId);
+      if (goalItem) {
+        selectGoal(goalItem.goal.id);
+        openEventFullScreen(goalItem.goal.id);
       }
       setDragging(null);
       setDragStartPos(null);
@@ -151,7 +291,7 @@ export function TimelineView() {
     }
 
     // Otherwise, handle the drag
-    const goal = filteredGoals.find(g => g.id === dragging.goalId);
+    const goal = flattenedGoals.find(fg => fg.goal.id === dragging.goalId)?.goal;
     if (!goal) {
       setDragging(null);
       setDragStartPos(null);
@@ -207,7 +347,7 @@ export function TimelineView() {
 
     setDragging(null);
     setDragStartPos(null);
-  }, [dragging, dragStartPos, filteredGoals, getDateFromPosition, refreshData, selectGoal, openAddEventModal]);
+  }, [dragging, dragStartPos, flattenedGoals, getDateFromPosition, refreshData, selectGoal, openEventFullScreen]);
   
   // Add global mouse event listeners for dragging
   useEffect(() => {
@@ -333,7 +473,7 @@ export function TimelineView() {
 
   const contentHeight = Math.max(
     260,
-    bandBaseTop + filteredGoals.length * bandVerticalSpacing + 40
+    bandBaseTop + flattenedGoals.length * bandVerticalSpacing + 40
   );
   
   // Scroll to today on mount
@@ -453,51 +593,79 @@ export function TimelineView() {
       </div>
       
       {/* Body: left goal buttons + right timeline bands (synced scrolling) */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="flex min-h-0 overflow-hidden flex-1">
         {/* Left: goal buttons - vertically aligned with timeline rows */}
-        <div 
-          className="flex-shrink-0 border-r border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] overflow-y-auto overflow-x-hidden [&::-webkit-scrollbar]:hidden"
-          style={{ width: `${leftPanelWidth}px`, scrollbarWidth: 'none' }}
-          data-goal-list
-          onScroll={(e) => {
-            // Sync vertical scroll with timeline content
-            const timelineContent = document.querySelector('[data-timeline-content]') as HTMLElement;
-            if (timelineContent) {
-              timelineContent.scrollTop = e.currentTarget.scrollTop;
-            }
-          }}
+        <div
+          className="flex-shrink-0 border-r border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] h-full"
+          style={{ width: `${leftPanelWidth}px` }}
         >
-          <div className="relative py-2" style={{ height: `${contentHeight}px` }}>
-            {filteredGoals.length === 0 ? (
+          <div
+            className="h-full overflow-y-auto overflow-x-hidden [&::-webkit-scrollbar]:hidden"
+            style={{ scrollbarWidth: 'none' }}
+            data-goal-list
+            onScroll={(e) => {
+              // Sync vertical scroll with timeline content
+              const timelineContent = document.querySelector('[data-timeline-content]') as HTMLElement;
+              if (timelineContent) {
+                timelineContent.scrollTop = e.currentTarget.scrollTop;
+              }
+            }}
+          >
+            <div className="relative py-2" style={{ height: `${contentHeight}px`, minHeight: '100%' }}>
+            {flattenedGoals.length === 0 ? (
               <div className="text-sm text-[var(--theme-text-low)] px-3 mt-2">
                 No goals yet.
               </div>
             ) : (
-              filteredGoals.map((goal, index) => {
+              flattenedGoals.map(({ goal, depth, hasChildren }, index) => {
                 const color = goal.color || defaultColor;
                 const top = bandBaseTop + index * bandVerticalSpacing;
+                const indent = depth * 16; // 16px indent per level
+                const isCollapsed = collapsedGoals.has(goal.id);
+                const hiddenDescendantCount = isCollapsed ? (descendantCountMap.get(goal.id) ?? 0) : 0;
 
                 return (
-                  <button
+                  <div
                     key={goal.id}
-                    type="button"
-                    onClick={() => {
-                      selectGoal(goal.id);
-                      openAddEventModal(goal.id);
-                    }}
-                    className="absolute w-full px-2"
+                    className="absolute w-full px-2 group/goal"
                     style={{ top: `${top}px`, height: `${goalRowHeight - 8}px`, width: `${leftPanelWidth}px` }}
                   >
-                    <div className="h-full bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] border border-[var(--theme-border-neutral-default)] rounded-lg px-2 flex items-center gap-2 text-left transition-colors">
-                      <div
-                        className="w-4 h-4 rounded flex-shrink-0"
-                        style={{ backgroundColor: color }}
-                      />
+                    <div 
+                      className="h-full bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] border border-[var(--theme-border-neutral-default)] rounded-lg px-2 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                      style={{ marginLeft: `${indent}px` }}
+                      onClick={() => {
+                        selectGoal(goal.id);
+                        openEventFullScreen(goal.id);
+                      }}
+                    >
+                      <div className="relative w-4 h-4 flex-shrink-0">
+                        <div
+                          className={`absolute inset-0 rounded transition-opacity ${hasChildren ? 'group-hover/goal:opacity-0' : ''}`}
+                          style={{ backgroundColor: color }}
+                        />
+                        {hasChildren && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCollapse(goal.id);
+                            }}
+                            className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/goal:opacity-100 transition-opacity text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)]"
+                          >
+                            {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                          </button>
+                        )}
+                      </div>
                       <p className="text-xs font-medium text-[var(--theme-text-default)] truncate">
                         {goal.title}
                       </p>
+                      {isCollapsed && hiddenDescendantCount > 0 && (
+                        <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-[var(--theme-background-neutral-hover)] text-[var(--theme-text-low)] flex-shrink-0">
+                          +{hiddenDescendantCount}
+                        </span>
+                      )}
                     </div>
-                  </button>
+                  </div>
                 );
               })
             )}
@@ -505,7 +673,7 @@ export function TimelineView() {
             {/* Add button at bottom */}
             <div 
               className="absolute px-3"
-              style={{ top: `${bandBaseTop + filteredGoals.length * bandVerticalSpacing + 8}px` }}
+              style={{ top: `${bandBaseTop + flattenedGoals.length * bandVerticalSpacing + 8}px` }}
             >
               <button
                 type="button"
@@ -516,13 +684,15 @@ export function TimelineView() {
                 <span>Add</span>
               </button>
             </div>
+            </div>
           </div>
         </div>
 
         {/* Right: timeline bands */}
         <div className="flex-1 overflow-hidden">
           <div 
-            className="h-full overflow-auto"
+            className="h-full overflow-auto [&::-webkit-scrollbar]:hidden"
+            style={{ scrollbarWidth: 'none' }}
             data-timeline-content
             onScroll={(e) => {
               // Sync horizontal scroll with date header
@@ -570,7 +740,7 @@ export function TimelineView() {
               )}
 
               {/* Goal bands */}
-              {filteredGoals.map((goal, index) => {
+              {flattenedGoals.map(({ goal, depth }, index) => {
                 const start = new Date(goal.startDate);
                 const end = new Date(goal.targetDate);
                 const left = getPosition(start);
@@ -580,18 +750,22 @@ export function TimelineView() {
                 const color = goal.color || defaultColor;
                 
                 const isDraggingThis = dragging?.goalId === goal.id;
+                const barHeight = depth > 0 ? 32 : 40; // Smaller height for nested items
+                const topOffset = depth > 0 ? 4 : 0; // Slight offset for nested items
 
                 return (
                   <div
                     key={goal.id}
                     data-goal-id={goal.id}
-                    className={`absolute h-10 rounded-lg shadow-sm border border-[var(--theme-border-neutral-low)] flex items-center text-sm font-medium text-[var(--theme-text-default)] overflow-hidden group ${
+                    title={goal.title}
+                    className={`absolute rounded-lg shadow-sm border border-[var(--theme-border-neutral-low)] flex items-center text-sm font-medium text-[var(--theme-text-default)] overflow-hidden group ${
                       isDraggingThis ? 'cursor-grabbing shadow-lg' : 'cursor-grab hover:shadow-md'
                     } transition-shadow`}
                     style={{
                       left: `${left}px`,
-                      top: `${top}px`,
+                      top: `${top + topOffset}px`,
                       width: `${Math.max(width, 48)}px`,
+                      height: `${barHeight}px`,
                       backgroundColor: `${color}33`,
                     }}
                   >
@@ -627,47 +801,47 @@ export function TimelineView() {
           </div>
         </div>
       </div>
-      
-        {/* Bottom controls */}
-        <div className="flex items-center justify-center gap-3 px-4 py-3 bg-[var(--theme-elevation-low)] border-t border-[var(--theme-border-neutral-default)]">
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={zoomOut}
-              kind="icon-button"
-              size="small"
-              variant="secondary"
-              className="p-1.5 border border-[var(--theme-border-neutral-default)] rounded-md hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
-              title="Zoom out"
-              htmlType="button"
-              icon={<ZoomOut size={14} />}
-              aria-label="Zoom out"
-            />
-            <span className="text-xs text-[var(--theme-text-low)] min-w-[60px] text-center">
-              {zoomLevel.label}
-            </span>
-            <Button
-              onClick={zoomIn}
-              kind="icon-button"
-              size="small"
-              variant="secondary"
-              className="p-1.5 border border-[var(--theme-border-neutral-default)] rounded-md hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
-              title="Zoom in"
-              htmlType="button"
-              icon={<ZoomIn size={14} />}
-              aria-label="Zoom in"
-            />
-          </div>
-          <div className="w-px h-4 bg-[var(--theme-border-neutral-default)]" />
+
+      {/* Bottom controls */}
+      <div className="flex items-center justify-center gap-3 px-4 py-3 bg-[var(--theme-elevation-low)] border-t border-[var(--theme-border-neutral-default)]">
+        <div className="flex items-center gap-2">
           <Button
-            onClick={scrollToNow}
-            variant="secondary"
+            onClick={zoomOut}
+            kind="icon-button"
             size="small"
-            className="px-3 py-1.5 text-xs border border-[var(--theme-border-neutral-default)] rounded-md hover:bg-[var(--theme-background-neutral-hover)] transition-colors font-medium"
+            variant="secondary"
+            className="p-1.5 border border-[var(--theme-border-neutral-default)] rounded-md hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
+            title="Zoom out"
             htmlType="button"
-          >
+            icon={<ZoomOut size={14} />}
+            aria-label="Zoom out"
+          />
+          <span className="text-xs text-[var(--theme-text-low)] min-w-[60px] text-center">
+            {zoomLevel.label}
+          </span>
+          <Button
+            onClick={zoomIn}
+            kind="icon-button"
+            size="small"
+            variant="secondary"
+            className="p-1.5 border border-[var(--theme-border-neutral-default)] rounded-md hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
+            title="Zoom in"
+            htmlType="button"
+            icon={<ZoomIn size={14} />}
+            aria-label="Zoom in"
+          />
+        </div>
+        <div className="w-px h-4 bg-[var(--theme-border-neutral-default)]" />
+        <Button
+          onClick={scrollToNow}
+          variant="secondary"
+          size="small"
+          className="px-3 py-1.5 text-xs border border-[var(--theme-border-neutral-default)] rounded-md hover:bg-[var(--theme-background-neutral-hover)] transition-colors font-medium"
+          htmlType="button"
+        >
           Go to Today
         </Button>
-        </div>
+      </div>
     </div>
   );
 }

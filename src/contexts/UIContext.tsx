@@ -10,6 +10,7 @@ interface UIState {
   selectedMilestoneId: string | null;
   editingEventId: string | null;
   editingMilestoneId: string | null;
+  viewingEventId: string | null;
 }
 
 interface UIContextType extends UIState {
@@ -17,6 +18,8 @@ interface UIContextType extends UIState {
   closeMilestoneModal: () => void;
   openAddEventModal: (eventId?: string) => void;
   closeAddEventModal: () => void;
+  openEventFullScreen: (eventId: string) => void;
+  closeEventFullScreen: () => void;
   toggleSidebar: () => void;
   selectGoal: (goalId: string | null) => void;
   selectMilestone: (milestoneId: string | null) => void;
@@ -33,6 +36,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
     selectedMilestoneId: null,
     editingEventId: null,
     editingMilestoneId: null,
+    viewingEventId: null,
   });
 
   const openMilestoneModal = (milestoneId?: string, goalId?: string) => {
@@ -68,6 +72,21 @@ export function UIProvider({ children }: { children: ReactNode }) {
     }));
   };
 
+  const openEventFullScreen = (eventId: string) => {
+    setState(prev => ({
+      ...prev,
+      viewingEventId: eventId,
+      selectedGoalId: eventId,
+    }));
+  };
+
+  const closeEventFullScreen = () => {
+    setState(prev => ({
+      ...prev,
+      viewingEventId: null,
+    }));
+  };
+
   const toggleSidebar = () => {
     setState(prev => ({
       ...prev,
@@ -97,6 +116,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
         closeMilestoneModal,
         openAddEventModal,
         closeAddEventModal,
+        openEventFullScreen,
+        closeEventFullScreen,
         toggleSidebar,
         selectGoal,
         selectMilestone,
