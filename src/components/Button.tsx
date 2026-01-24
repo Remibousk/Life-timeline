@@ -59,7 +59,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       'transition-colors select-none',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--theme-border-brand)]',
       'disabled:cursor-not-allowed disabled:opacity-60',
-      isIconKind ? 'rounded' : 'rounded-2xl',
+      'rounded-[8px]',
     ]
       .join(' ')
       .trim();
@@ -152,7 +152,7 @@ function getButtonVariantClasses(
     case 'danger':
       return disabled
         ? 'bg-[var(--theme-background-danger-default)] text-[var(--theme-text-disabled)]'
-        : 'bg-[var(--theme-button-danger-default)] text-[var(--theme-text-white)] hover:bg-[var(--theme-button-danger-hover)] active:bg-[var(--theme-button-danger-pressed)]';
+        : 'bg-[var(--theme-button-danger-default)] text-[var(--theme-text-inverse)] hover:bg-[var(--theme-button-danger-hover)] active:bg-[var(--theme-button-danger-pressed)]';
 
     case 'primary':
     default:

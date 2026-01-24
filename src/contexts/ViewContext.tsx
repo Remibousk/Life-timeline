@@ -29,11 +29,10 @@ interface ViewContextType {
 const ViewContext = createContext<ViewContextType | undefined>(undefined);
 
 const defaultFilters: FilterState = {
-  categories: [],
-  statuses: [],
   tags: [],
   searchQuery: undefined,
   dateRange: undefined,
+  sectionId: undefined,
 };
 
 export function ViewProvider({ children }: { children: ReactNode }) {

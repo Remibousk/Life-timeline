@@ -28,7 +28,7 @@ export function ConfirmDialog({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
-      <div className="bg-[var(--theme-elevation-low)] rounded-lg shadow-2xl w-full max-w-md">
+      <div className="bg-[var(--theme-elevation-medium)] rounded-[8px] shadow-2xl w-full max-w-md overflow-hidden">
         <div className="px-6 py-4 border-b border-[var(--theme-border-neutral-default)] flex items-center justify-between">
           <div className="flex items-center gap-3">
             <AlertTriangle className="text-[var(--theme-icon-danger)]" size={24} />
@@ -39,8 +39,7 @@ export function ConfirmDialog({
             size="small"
             variant="text-subtle"
             onClick={onCancel}
-            className="p-1 hover:bg-[var(--theme-background-neutral-hover)] rounded-full transition-colors"
-            icon={<X size={20} />}
+            icon={<X size={16} />}
             aria-label="Close"
           />
         </div>
@@ -49,7 +48,7 @@ export function ConfirmDialog({
           <p className="text-[var(--theme-text-default)]">{message}</p>
         </div>
         
-        <div className="px-6 py-4 bg-[var(--theme-background-neutral-default)] border-t border-[var(--theme-border-neutral-default)] flex gap-3 justify-end">
+        <div className="px-6 py-4 bg-[var(--theme-elevation-medium)] flex gap-3 justify-end rounded-b-[8px]">
           <Button
             htmlType="button"
             onClick={onCancel}
