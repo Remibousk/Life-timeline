@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { createMilestoneSchema } from '@/lib/schemas';
-import { getMilestones, createMilestone as createMilestoneInDb, getMilestonesByGoalId } from '@/lib/storage';
+import { getMilestones, createMilestone as createMilestoneInDb, getMilestonesByTaskId, getMilestonesByGoalId } from '@/lib/storage';
 import { Milestone } from '@/types/goals';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const goalId = searchParams.get('goalId');
+    const taskId = searchParams.get('taskId');
+    const goalId = searchParams.get('goalId'); // Legacy support
     
     let milestones: Milestone[];
-    if (goalId) {
+    if (taskId) {
+      milestones = await getMilestonesByTaskId(taskId);
+    } else if (goalId) {
       milestones = await getMilestonesByGoalId(goalId);
     } else {
       milestones = await getMilestones();

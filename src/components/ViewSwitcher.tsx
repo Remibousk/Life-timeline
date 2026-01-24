@@ -2,35 +2,44 @@
 
 import { useView } from '@/contexts/ViewContext';
 import { ViewType } from '@/types/goals';
-import { List, Calendar, GanttChart } from 'lucide-react';
+import { ListTodo, Calendar, GanttChart, CheckCircle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/Button';
 
 const VIEWS: { type: ViewType; label: string; icon: LucideIcon }[] = [
   { type: 'timeline', label: 'Timeline', icon: GanttChart },
-  { type: 'list', label: 'List', icon: List },
+  { type: 'list', label: 'Tasks', icon: ListTodo },
   { type: 'calendar', label: 'Calendar', icon: Calendar },
+  { type: 'completed', label: 'Completed', icon: CheckCircle },
 ];
 
-export function ViewSwitcher() {
+interface ViewSwitcherProps {
+  orientation?: 'horizontal' | 'vertical';
+}
+
+export function ViewSwitcher({ orientation = 'vertical' }: ViewSwitcherProps) {
   const { currentView, setCurrentView } = useView();
   
+  const isVertical = orientation === 'vertical';
+  
   return (
-    <div className="flex gap-2 bg-[var(--theme-background-neutral-default)] p-1 rounded-lg">
+    <div className={`
+      flex gap-1
+      ${isVertical ? 'flex-col' : 'flex-row bg-[var(--theme-background-neutral-default)] p-1 rounded-lg'}
+    `}>
       {VIEWS.map(({ type, label, icon: Icon }) => (
         <Button
           key={type}
           onClick={() => setCurrentView(type)}
-          variant={currentView === type ? 'primary' : 'text-subtle'}
+          variant="text-subtle"
           size="small"
-          className={`flex items-center gap-2 px-4 py-2 rounded-md transition-all ${
-            currentView === type
-              ? 'bg-[var(--theme-elevation-low)] shadow-sm text-[var(--theme-text-default)] font-semibold'
-              : 'text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)]'
-          }`}
+          className={`
+            ${isVertical ? 'w-full justify-start' : ''}
+            ${currentView === type ? '!bg-[var(--theme-background-neutral-pressed)] text-[var(--theme-text-high)] font-semibold' : ''}
+          `}
           icon={<Icon size={18} />}
         >
-          <span className="text-sm">{label}</span>
+          {label}
         </Button>
       ))}
     </div>

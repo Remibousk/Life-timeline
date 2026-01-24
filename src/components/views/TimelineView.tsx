@@ -25,16 +25,44 @@ export function TimelineView() {
   const [dragging, setDragging] = useState<{ goalId: string; type: 'start' | 'end' | 'move'; initialX: number; initialLeft: number; initialWidth: number } | null>(null);
   const [dragStartPos, setDragStartPos] = useState<{ x: number; y: number } | null>(null);
   const [collapsedGoals, setCollapsedGoals] = useState<Set<string>>(new Set());
+  const [isCompletedLaneExpanded, setIsCompletedLaneExpanded] = useState(false);
   
   const goals = getGoalsWithMilestones();
   
-  // Apply filters
+  const normalizedQuery = filters.searchQuery?.trim().toLowerCase();
+  const matchesQuery = (value: string) => !normalizedQuery || value.toLowerCase().includes(normalizedQuery);
+  
+  // Apply filters (completed goals hidden from main lanes)
   const filteredGoals = goals.filter(goal => {
-    if (filters.searchQuery && !goal.title.toLowerCase().includes(filters.searchQuery.toLowerCase())) {
+    if (goal.status === 'completed') {
+      return false;
+    }
+    if (!matchesQuery(goal.title)) {
       return false;
     }
     return true;
   });
+
+  const completedGoals = useMemo(
+    () =>
+      goals.filter(goal => goal.status === 'completed' && goal.actualEndDate && matchesQuery(goal.title)),
+    [goals, normalizedQuery]
+  );
+
+  const completedMilestones = useMemo(
+    () =>
+      goals
+        .flatMap(goal => goal.milestones.map(milestone => ({ milestone, goal })))
+        .filter(({ milestone, goal }) => {
+          if (milestone.status !== 'completed' || !milestone.completedDate) {
+            return false;
+          }
+          return matchesQuery(milestone.title) || matchesQuery(goal.title);
+        }),
+    [goals, normalizedQuery]
+  );
+
+  const completedCount = completedGoals.length + completedMilestones.length;
   
   // Build children map for dependency hierarchy
   const childrenMap = useMemo(() => {
@@ -170,7 +198,20 @@ export function TimelineView() {
   
   // Calculate timeline bounds
   const { startDate, endDate, totalDays } = useMemo(() => {
-    if (flattenedGoals.length === 0) {
+    const allDates = [
+      ...flattenedGoals.flatMap(({ goal: g }) => [
+        new Date(g.startDate),
+        new Date(g.targetDate),
+        ...g.milestones.map(m => new Date(m.dueDate))
+      ]),
+      ...completedGoals.flatMap(goal => [
+        new Date(goal.startDate),
+        new Date(goal.actualEndDate as string),
+      ]),
+      ...completedMilestones.map(({ milestone }) => new Date(milestone.completedDate as string)),
+    ];
+
+    if (allDates.length === 0) {
       const today = new Date();
       const start = new Date(today);
       start.setMonth(start.getMonth() - 6);
@@ -183,12 +224,6 @@ export function TimelineView() {
         totalDays: Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
       };
     }
-    
-    const allDates = flattenedGoals.flatMap(({ goal: g }) => [
-      new Date(g.startDate),
-      new Date(g.targetDate),
-      ...g.milestones.map(m => new Date(m.dueDate))
-    ]);
     
     const minDate = new Date(Math.min(...allDates.map(d => d.getTime())));
     const maxDate = new Date(Math.max(...allDates.map(d => d.getTime())));
@@ -205,7 +240,7 @@ export function TimelineView() {
       endDate: end,
       totalDays: Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
     };
-  }, [flattenedGoals]);
+  }, [flattenedGoals, completedGoals, completedMilestones]);
   
   // Calculate pixel positions
   const timelineWidth = totalDays * zoomLevel.scale;
@@ -470,10 +505,53 @@ export function TimelineView() {
   const bandBaseTop = 12;
   const bandVerticalSpacing = 48;
   const goalRowHeight = 48;
+  const addButtonHeight = 28;
+  const addButtonTop = bandBaseTop + flattenedGoals.length * bandVerticalSpacing + 8;
+  const completedLaneCollapsedHeight = 28;
+  const completedLaneBarHeight = 20;
+  const completedLaneRowGap = 6;
+  const completedLanePadding = 8;
+
+  const completedGoalRows = useMemo(() => {
+    const sortedGoals = [...completedGoals].sort((a, b) => {
+      const aStart = new Date(a.startDate).getTime();
+      const bStart = new Date(b.startDate).getTime();
+      return aStart - bStart;
+    });
+
+    const rows: { end: number }[] = [];
+    const placements = sortedGoals.map(goal => {
+      const start = new Date(goal.startDate).getTime();
+      const end = new Date(goal.actualEndDate as string).getTime();
+      let rowIndex = rows.findIndex(row => row.end <= start);
+      if (rowIndex === -1) {
+        rowIndex = rows.length;
+        rows.push({ end });
+      } else {
+        rows[rowIndex].end = Math.max(rows[rowIndex].end, end);
+      }
+      return { goal, rowIndex };
+    });
+
+    return { placements, rowCount: rows.length };
+  }, [completedGoals]);
+
+  const completedLaneExpandedHeight = Math.max(
+    completedLaneCollapsedHeight,
+    completedGoalRows.rowCount > 0
+      ? completedGoalRows.rowCount * completedLaneBarHeight +
+          (completedGoalRows.rowCount - 1) * completedLaneRowGap +
+          completedLanePadding * 2
+      : completedLaneCollapsedHeight,
+  );
+
+  const completedLaneHeight = isCompletedLaneExpanded ? completedLaneExpandedHeight : completedLaneCollapsedHeight;
+  const completedLaneSpacing = completedCount > 0 ? 12 : 0;
+  const completedLaneTop = addButtonTop + addButtonHeight + completedLaneSpacing;
 
   const contentHeight = Math.max(
     260,
-    bandBaseTop + flattenedGoals.length * bandVerticalSpacing + 40
+    completedLaneTop + (completedCount > 0 ? completedLaneHeight : 0) + 40
   );
   
   // Scroll to today on mount
@@ -673,7 +751,7 @@ export function TimelineView() {
             {/* Add button at bottom */}
             <div 
               className="absolute px-3"
-              style={{ top: `${bandBaseTop + flattenedGoals.length * bandVerticalSpacing + 8}px` }}
+              style={{ top: `${addButtonTop}px` }}
             >
               <button
                 type="button"
@@ -684,6 +762,32 @@ export function TimelineView() {
                 <span>Add</span>
               </button>
             </div>
+
+            {/* Completed lane label */}
+            {completedCount > 0 && (
+              <div
+                className="absolute w-full px-2"
+                style={{
+                  top: `${completedLaneTop}px`,
+                  height: `${completedLaneCollapsedHeight}px`,
+                  width: `${leftPanelWidth}px`,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsCompletedLaneExpanded(prev => !prev)}
+                  className="w-full h-full px-2 flex items-center gap-2 text-left text-xs font-medium text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] transition-colors"
+                >
+                  <div className="w-4 h-4 flex items-center justify-center">
+                    {isCompletedLaneExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </div>
+                  <span>Completed</span>
+                  <span className="ml-auto text-[10px] text-[var(--theme-text-low)]">
+                    {completedCount}
+                  </span>
+                </button>
+              </div>
+            )}
             </div>
           </div>
         </div>
@@ -797,6 +901,155 @@ export function TimelineView() {
                   </div>
                 );
               })}
+
+              {/* Milestone markers */}
+              {flattenedGoals.flatMap(({ goal }, index) => {
+                const top = bandBaseTop + index * bandVerticalSpacing;
+                const color = goal.color || defaultColor;
+
+                return goal.milestones
+                  .filter(milestone => milestone.status !== 'completed')
+                  .map(milestone => {
+                    const milestoneLeft = getPosition(new Date(milestone.dueDate));
+                    const isCompleted = milestone.status === 'completed';
+
+                    return (
+                      <button
+                        key={milestone.id}
+                        type="button"
+                        className="absolute z-10 flex items-center justify-center rounded-full border border-[var(--theme-border-neutral-low)] shadow-sm"
+                        style={{
+                          left: `${milestoneLeft - 6}px`,
+                          top: `${top + 30}px`,
+                          width: '12px',
+                          height: '12px',
+                          backgroundColor: isCompleted ? '#10b981' : color,
+                        }}
+                        title={milestone.title}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openEventFullScreen(milestone.id, 'milestone', goal.id);
+                        }}
+                      />
+                    );
+                  });
+              })}
+
+              {/* Completed lane */}
+              {completedCount > 0 && (
+                <div
+                  className="absolute left-0 right-0 relative"
+                  style={{ top: `${completedLaneTop}px`, height: `${completedLaneHeight}px` }}
+                  onClick={() => setIsCompletedLaneExpanded(prev => !prev)}
+                >
+                  {/* Collapsed markers */}
+                  {!isCompletedLaneExpanded && (
+                    <>
+                      {completedGoals.map(goal => {
+                        const completedAt = new Date(goal.actualEndDate as string);
+                        const left = getPosition(completedAt);
+                        const color = goal.color || defaultColor;
+
+                        return (
+                          <div
+                            key={`completed-goal-marker-${goal.id}`}
+                            className="absolute rounded-full"
+                            style={{
+                              left: `${left - 3}px`,
+                              top: `${completedLaneHeight / 2 - 3}px`,
+                              width: '6px',
+                              height: '6px',
+                              backgroundColor: `${color}99`,
+                            }}
+                          />
+                        );
+                      })}
+                      {completedMilestones.map(({ milestone, goal }) => {
+                        const completedAt = new Date(milestone.completedDate as string);
+                        const left = getPosition(completedAt);
+                        const color = goal.color || defaultColor;
+
+                        return (
+                          <div
+                            key={`completed-milestone-marker-${milestone.id}`}
+                            className="absolute rounded-full opacity-70"
+                            style={{
+                              left: `${left - 2}px`,
+                              top: `${completedLaneHeight / 2 - 2}px`,
+                              width: '4px',
+                              height: '4px',
+                              backgroundColor: color,
+                            }}
+                          />
+                        );
+                      })}
+                    </>
+                  )}
+
+                  {/* Expanded goal bars */}
+                  {isCompletedLaneExpanded && (
+                    <>
+                      {completedGoalRows.placements.map(({ goal, rowIndex }) => {
+                        const start = new Date(goal.startDate);
+                        const end = new Date(goal.actualEndDate as string);
+                        const left = getPosition(start);
+                        const width = getWidth(start, end);
+                        const color = goal.color || defaultColor;
+                        const top =
+                          completedLanePadding +
+                          rowIndex * (completedLaneBarHeight + completedLaneRowGap);
+
+                        return (
+                          <button
+                            key={`completed-goal-bar-${goal.id}`}
+                            type="button"
+                            className="absolute rounded-md border border-[var(--theme-border-neutral-low)] hover:shadow-sm transition-shadow"
+                            style={{
+                              left: `${left}px`,
+                              top: `${top}px`,
+                              width: `${Math.max(width, 24)}px`,
+                              height: `${completedLaneBarHeight}px`,
+                              backgroundColor: `${color}33`,
+                            }}
+                            title={goal.title}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              selectGoal(goal.id);
+                              openEventFullScreen(goal.id);
+                            }}
+                          />
+                        );
+                      })}
+                      {completedMilestones.map(({ milestone, goal }) => {
+                        const completedAt = new Date(milestone.completedDate as string);
+                        const left = getPosition(completedAt);
+                        const color = goal.color || defaultColor;
+                        const top = completedLaneHeight - completedLanePadding - 6;
+
+                        return (
+                          <button
+                            key={`completed-milestone-marker-${milestone.id}`}
+                            type="button"
+                            className="absolute rounded-full border border-[var(--theme-border-neutral-low)] shadow-sm"
+                            style={{
+                              left: `${left - 3}px`,
+                              top: `${top}px`,
+                              width: '6px',
+                              height: '6px',
+                              backgroundColor: color,
+                            }}
+                            title={milestone.title}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openEventFullScreen(milestone.id, 'milestone', goal.id);
+                            }}
+                          />
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

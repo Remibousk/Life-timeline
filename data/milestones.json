@@ -103,11 +103,12 @@
     "description": "",
     "dueDate": "2026-02-08T00:00:00.000Z",
     "status": "completed",
-    "progress": 0,
+    "progress": 100,
     "order": 0,
     "id": "74e4fc56-97e6-44a6-9543-036e4dacf420",
     "createdAt": "2025-12-30T07:36:50.509Z",
-    "updatedAt": "2025-12-30T07:36:50.509Z"
+    "updatedAt": "2026-01-17T02:02:55.411Z",
+    "completedDate": "2026-01-17T02:02:53.580Z"
   },
   {
     "goalId": "550e8400-e29b-41d4-a716-446655440001",
@@ -120,5 +121,17 @@
     "id": "b6ce97a7-d0be-49d4-865b-9950247795f4",
     "createdAt": "2025-12-30T07:42:10.248Z",
     "updatedAt": "2025-12-30T07:42:10.248Z"
+  },
+  {
+    "goalId": "550e8400-e29b-41d4-a716-446655440005",
+    "title": "test 1",
+    "description": "",
+    "dueDate": "2026-01-18T00:00:00.000Z",
+    "status": "not-started",
+    "progress": 0,
+    "order": 0,
+    "id": "78910f32-7ffe-4cae-87bd-32997475a763",
+    "createdAt": "2026-01-17T02:18:56.789Z",
+    "updatedAt": "2026-01-17T02:18:56.789Z"
   }
 ]
