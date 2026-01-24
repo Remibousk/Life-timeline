@@ -6,11 +6,26 @@ import { useUI } from "@/contexts/UIContext";
 import { useTimeline } from "@/contexts/TimelineContext";
 import { Button } from "@/components/Button";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
-import { goalsApi, ApiError } from "@/lib/api";
+import { goalsApi, syncApi, ApiError } from "@/lib/api";
 import { ConfirmDialog } from "./ConfirmDialog";
 
+// Google Calendar icon component
+function GoogleCalendarIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M18 4H17V2H15V4H9V2H7V4H6C4.9 4 4 4.9 4 6V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V6C20 4.9 19.1 4 18 4ZM18 20H6V9H18V20ZM18 7H6V6H18V7Z" fill="currentColor"/>
+      <path d="M8 11H10V13H8V11Z" fill="#4285F4"/>
+      <path d="M11 11H13V13H11V11Z" fill="#EA4335"/>
+      <path d="M14 11H16V13H14V11Z" fill="#FBBC05"/>
+      <path d="M8 14H10V16H8V14Z" fill="#34A853"/>
+      <path d="M11 14H13V16H11V14Z" fill="#4285F4"/>
+      <path d="M14 14H16V16H14V14Z" fill="#EA4335"/>
+    </svg>
+  );
+}
+
 export function AddEventModal() {
-  const { isAddEventModalOpen, closeAddEventModal, editingEventId } = useUI();
+  const { isAddEventModalOpen, closeAddEventModal, editingEventId, defaultDate } = useUI();
   const { goals, getGoalById, refreshData } = useTimeline();
   
   const editingEvent = editingEventId ? getGoalById(editingEventId) : null;
@@ -29,6 +44,8 @@ export function AddEventModal() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [syncToGoogle, setSyncToGoogle] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Reset/populate form when modal opens
   useEffect(() => {
@@ -40,13 +57,22 @@ export function AddEventModal() {
         setStartDate(editingEvent.startDate.split('T')[0]);
         setTargetDate(editingEvent.targetDate.split('T')[0]);
         setDependencyId(editingEvent.dependencies?.[0] || "");
+        setSyncToGoogle(editingEvent.googleCalendarSync || false);
       } else {
         // Reset form for new event
         setTitle("");
         setDescription("");
-        setStartDate("");
-        setTargetDate("");
+        // Use default date from calendar if provided
+        if (defaultDate) {
+          const dateStr = defaultDate.split('T')[0];
+          setStartDate(dateStr);
+          setTargetDate(dateStr);
+        } else {
+          setStartDate("");
+          setTargetDate("");
+        }
         setDependencyId("");
+        setSyncToGoogle(false);
       }
       setShowStartPicker(false);
       setShowTargetPicker(false);
@@ -56,7 +82,7 @@ export function AddEventModal() {
       // Focus title on open
       setTimeout(() => titleRef.current?.focus(), 100);
     }
-  }, [isAddEventModalOpen, editingEvent]);
+  }, [isAddEventModalOpen, editingEvent, defaultDate]);
 
   // Auto-resize title textarea
   useEffect(() => {
@@ -97,14 +123,30 @@ export function AddEventModal() {
       targetDate: targetDate ? new Date(targetDate).toISOString() : defaultTarget,
       dependencies: dependencyId ? [dependencyId] : [],
       tags: [],
+      googleCalendarSync: syncToGoogle,
     };
     
     try {
+      let savedGoal;
       if (isEditing && editingEventId) {
-        await goalsApi.update(editingEventId, payload);
+        savedGoal = await goalsApi.update(editingEventId, payload);
       } else {
-        await goalsApi.create(payload);
+        savedGoal = await goalsApi.create(payload);
       }
+      
+      // If sync is enabled, push to Google Calendar
+      if (syncToGoogle && savedGoal.id) {
+        setIsSyncing(true);
+        try {
+          await syncApi.pushToGoogle([savedGoal.id]);
+        } catch (syncErr) {
+          console.error('Failed to sync to Google Calendar:', syncErr);
+          // Don't fail the whole operation if sync fails
+        } finally {
+          setIsSyncing(false);
+        }
+      }
+      
       await refreshData();
       closeAddEventModal();
     } catch (err) {
@@ -307,6 +349,20 @@ export function AddEventModal() {
                     </div>
                   )}
                 </div>
+
+                {/* Google Calendar Sync Toggle */}
+                <button
+                  type="button"
+                  onClick={() => setSyncToGoogle(!syncToGoogle)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-sm transition-colors ${
+                    syncToGoogle 
+                      ? 'border-[var(--theme-border-brand)] bg-[var(--theme-background-brand-default)] text-[var(--theme-text-brand)]' 
+                      : 'border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] text-[var(--theme-text-default)]'
+                  }`}
+                >
+                  <GoogleCalendarIcon size={16} />
+                  <span>{syncToGoogle ? 'Synced to Google' : 'Sync to Google'}</span>
+                </button>
               </div>
               
               {/* Description input */}
@@ -350,9 +406,9 @@ export function AddEventModal() {
                 htmlType="submit"
                 variant="primary"
                 size="small"
-                disabled={isSubmitting}
+                disabled={isSubmitting || isSyncing}
               >
-                {isSubmitting ? 'Saving...' : isEditing ? 'Save' : 'Create'}
+                {isSyncing ? 'Syncing...' : isSubmitting ? 'Saving...' : isEditing ? 'Save' : 'Create'}
               </Button>
             </div>
           </div>
