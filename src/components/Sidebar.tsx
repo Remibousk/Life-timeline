@@ -1,11 +1,38 @@
 'use client';
 
-import { useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Plus } from 'lucide-react';
 import { ViewSwitcher } from '@/components/ViewSwitcher';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { Button } from '@/components/Button';
 import { useUI } from '@/contexts/UIContext';
+
+const SIDEBAR_COLLAPSE_STORAGE_KEY = 'life-timeline.sidebar-collapsed';
+const SIDEBAR_STORAGE_EVENT = 'life-timeline:sidebar-storage-change';
+
+function subscribeToSidebarPreference(onStoreChange: () => void) {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const handleChange = () => onStoreChange();
+
+  window.addEventListener('storage', handleChange);
+  window.addEventListener(SIDEBAR_STORAGE_EVENT, handleChange);
+
+  return () => {
+    window.removeEventListener('storage', handleChange);
+    window.removeEventListener(SIDEBAR_STORAGE_EVENT, handleChange);
+  };
+}
+
+function getSidebarCollapseSnapshot() {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+
+  return window.localStorage.getItem(SIDEBAR_COLLAPSE_STORAGE_KEY) === 'true';
+}
 
 // Material Symbols "dock_to_left" icon
 function DockToLeftIcon({ size = 20, className }: { size?: number; className?: string }) {
@@ -24,8 +51,18 @@ function DockToLeftIcon({ size = 20, className }: { size?: number; className?: s
 }
 
 export function Sidebar() {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const isCollapsed = useSyncExternalStore(
+    subscribeToSidebarPreference,
+    getSidebarCollapseSnapshot,
+    () => false
+  );
   const { openAddEventModal } = useUI();
+
+  const toggleSidebar = () => {
+    const nextValue = !isCollapsed;
+    window.localStorage.setItem(SIDEBAR_COLLAPSE_STORAGE_KEY, String(nextValue));
+    window.dispatchEvent(new Event(SIDEBAR_STORAGE_EVENT));
+  };
 
   return (
     <aside
@@ -43,9 +80,10 @@ export function Sidebar() {
           <ProfileMenu />
         </div>
         <button
-          onClick={() => setIsCollapsed(!isCollapsed)}
+          onClick={toggleSidebar}
           className="p-2 rounded-lg hover:bg-[var(--theme-background-neutral-hover)] transition-colors flex-shrink-0"
           aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!isCollapsed}
         >
           <DockToLeftIcon size={20} className="text-[var(--theme-text-default)]" />
         </button>
