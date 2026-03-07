@@ -1,15 +1,23 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Calendar, Clock, ListChecks, AlertCircle, Trash2, MoreVertical, X, CheckCircle2, RotateCcw, ChevronRight, Plus } from "lucide-react";
 import { useUI } from "@/contexts/UIContext";
 import { useTimeline } from "@/contexts/TimelineContext";
 import { Button } from "@/components/Button";
-import { MarkdownEditor } from "@/components/MarkdownEditor";
+import { EditorLoadingSkeleton } from "@/components/LoadingState";
 import { MilestoneSidebar } from "@/components/MilestoneSidebar";
 import { goalsApi, milestonesApi, syncApi, ApiError } from "@/lib/api";
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { Goal, Milestone, GoalStatus } from "@/types/goals";
+
+const MarkdownEditor = dynamic(
+  () => import("@/components/MarkdownEditor").then((module) => module.MarkdownEditor),
+  {
+    loading: () => <EditorLoadingSkeleton />,
+  }
+);
 
 // Google Calendar icon component
 function GoogleCalendarIcon({ size = 16 }: { size?: number }) {
@@ -27,7 +35,7 @@ function GoogleCalendarIcon({ size = 16 }: { size?: number }) {
 }
 
 export function EventFullScreen() {
-  const { viewingEventId, viewingEventType, parentEventId, closeEventFullScreen, openEventFullScreen, navigateToParentEvent } = useUI();
+  const { viewingEventId, viewingEventType, closeEventFullScreen, openEventFullScreen } = useUI();
   const { goals, milestones, getGoalById, getMilestonesByGoalId, refreshData } = useTimeline();
   
   const event = viewingEventId 
@@ -257,8 +265,6 @@ export function EventFullScreen() {
     setIsCompleting(true);
 
     try {
-      const willBeCompleted = !isCompleted;
-      
       if (isGoal) {
         if (isCompleted) {
           await goalsApi.update(viewingEventId, {

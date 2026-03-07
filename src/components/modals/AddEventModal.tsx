@@ -1,13 +1,21 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState, useRef, useEffect, FormEvent } from "react";
 import { X, Calendar, Clock, ListChecks, AlertCircle, Trash2 } from "lucide-react";
 import { useUI } from "@/contexts/UIContext";
 import { useTimeline } from "@/contexts/TimelineContext";
 import { Button } from "@/components/Button";
-import { MarkdownEditor } from "@/components/MarkdownEditor";
+import { EditorLoadingSkeleton } from "@/components/LoadingState";
 import { goalsApi, syncApi, ApiError } from "@/lib/api";
 import { ConfirmDialog } from "./ConfirmDialog";
+
+const MarkdownEditor = dynamic(
+  () => import("@/components/MarkdownEditor").then((module) => module.MarkdownEditor),
+  {
+    loading: () => <EditorLoadingSkeleton />,
+  }
+);
 
 // Google Calendar icon component
 function GoogleCalendarIcon({ size = 16 }: { size?: number }) {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { ViewType, FilterState, TimelineZoomLevel } from '@/types/goals';
 
 const ZOOM_LEVELS: TimelineZoomLevel[] = [
@@ -35,37 +35,78 @@ const defaultFilters: FilterState = {
   sectionId: undefined,
 };
 
+const VIEW_STORAGE_KEY = 'life-timeline.current-view';
+const VIEW_STORAGE_EVENT = 'life-timeline:view-storage-change';
+
+function getStoredViewSnapshot(): ViewType {
+  if (typeof window === 'undefined') {
+    return 'timeline';
+  }
+
+  const storedView = window.localStorage.getItem(VIEW_STORAGE_KEY);
+
+  if (storedView === 'timeline' || storedView === 'list' || storedView === 'calendar' || storedView === 'completed') {
+    return storedView;
+  }
+
+  return 'timeline';
+}
+
+function subscribeToStoredView(onStoreChange: () => void) {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const handleChange = () => onStoreChange();
+
+  window.addEventListener('storage', handleChange);
+  window.addEventListener(VIEW_STORAGE_EVENT, handleChange);
+
+  return () => {
+    window.removeEventListener('storage', handleChange);
+    window.removeEventListener(VIEW_STORAGE_EVENT, handleChange);
+  };
+}
+
 export function ViewProvider({ children }: { children: ReactNode }) {
-  const [currentView, setCurrentView] = useState<ViewType>('timeline');
+  const currentView = useSyncExternalStore(
+    subscribeToStoredView,
+    getStoredViewSnapshot,
+    () => 'timeline'
+  );
   const [filters, setFilters] = useState<FilterState>(defaultFilters);
   const [zoomLevel, setZoomLevel] = useState<TimelineZoomLevel>(ZOOM_LEVELS[2]); // Default to Month
+  const setCurrentView = useCallback((view: ViewType) => {
+    window.localStorage.setItem(VIEW_STORAGE_KEY, view);
+    window.dispatchEvent(new Event(VIEW_STORAGE_EVENT));
+  }, []);
 
-  const updateFilter = <K extends keyof FilterState>(key: K, value: FilterState[K]) => {
+  const updateFilter = useCallback(<K extends keyof FilterState,>(key: K, value: FilterState[K]) => {
     setFilters(prev => ({ ...prev, [key]: value }));
-  };
+  }, []);
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setFilters(defaultFilters);
-  };
+  }, []);
 
-  const zoomIn = () => {
+  const zoomIn = useCallback(() => {
     const currentIndex = ZOOM_LEVELS.findIndex(z => z.scale === zoomLevel.scale);
     if (currentIndex < ZOOM_LEVELS.length - 1) {
       setZoomLevel(ZOOM_LEVELS[currentIndex + 1]);
     }
-  };
+  }, [zoomLevel.scale]);
 
-  const zoomOut = () => {
+  const zoomOut = useCallback(() => {
     const currentIndex = ZOOM_LEVELS.findIndex(z => z.scale === zoomLevel.scale);
     if (currentIndex > 0) {
       setZoomLevel(ZOOM_LEVELS[currentIndex - 1]);
     }
-  };
+  }, [zoomLevel.scale]);
 
   const MIN_SCALE = ZOOM_LEVELS[0].scale;
   const MAX_SCALE = ZOOM_LEVELS[ZOOM_LEVELS.length - 1].scale;
 
-  const adjustZoom = (delta: number) => {
+  const adjustZoom = useCallback((delta: number) => {
     setZoomLevel(prev => {
       // Use exponential scaling for smooth feel
       const factor = 1 - delta * 0.003;
@@ -88,25 +129,35 @@ export function ViewProvider({ children }: { children: ReactNode }) {
         minGridUnit: closestLevel.minGridUnit,
       };
     });
-  };
+  }, [MAX_SCALE, MIN_SCALE]);
+
+  const value = useMemo(() => ({
+    currentView,
+    setCurrentView,
+    filters,
+    setFilters,
+    updateFilter,
+    clearFilters,
+    zoomLevel,
+    setZoomLevel,
+    zoomIn,
+    zoomOut,
+    adjustZoom,
+    zoomLevels: ZOOM_LEVELS,
+  }), [
+    currentView,
+    setCurrentView,
+    filters,
+    updateFilter,
+    clearFilters,
+    zoomLevel,
+    zoomIn,
+    zoomOut,
+    adjustZoom,
+  ]);
 
   return (
-    <ViewContext.Provider
-      value={{
-        currentView,
-        setCurrentView,
-        filters,
-        setFilters,
-        updateFilter,
-        clearFilters,
-        zoomLevel,
-        setZoomLevel,
-        zoomIn,
-        zoomOut,
-        adjustZoom,
-        zoomLevels: ZOOM_LEVELS,
-      }}
-    >
+    <ViewContext.Provider value={value}>
       {children}
     </ViewContext.Provider>
   );
