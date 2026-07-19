@@ -2,19 +2,20 @@
 
 import { useState } from "react";
 import { Plus, CheckCircle2, Circle, Calendar, X, ChevronLeft, ChevronRight } from "lucide-react";
-import { Milestone } from "@/types/goals";
-import { milestonesApi, ApiError } from "@/lib/api";
+import { Task } from "@/types/goals";
+import { tasksApi, ApiError } from "@/lib/api";
 import { Button } from "@/components/Button";
+import { DateInput } from "@/components/DateInput";
 
 interface MilestoneSidebarProps {
-  goalId: string;
-  milestones: Milestone[];
-  onMilestoneClick: (milestone: Milestone) => void;
+  parentId: string;
+  milestones: Task[];
+  onMilestoneClick: (milestone: Task) => void;
   onMilestoneCreated: () => void;
 }
 
 export function MilestoneSidebar({
-  goalId,
+  parentId,
   milestones,
   onMilestoneClick,
   onMilestoneCreated,
@@ -49,14 +50,16 @@ export function MilestoneSidebar({
     setIsSubmitting(true);
 
     try {
-      await milestonesApi.create({
-        taskId: goalId,  // Using goalId as taskId for backward compatibility
+      await tasksApi.create({
+        parentId: parentId,
         title: newTitle.trim(),
         description: "",
-        dueDate: new Date(newDueDate).toISOString(),
+        targetDate: new Date(newDueDate).toISOString(),
         completed: false,
         order: milestones.length,
-      });
+        tags: [],
+        dependencies: [],
+      } as any);
 
       setNewTitle("");
       setNewDueDate("");
@@ -83,25 +86,20 @@ export function MilestoneSidebar({
   };
 
   const sortedMilestones = [...milestones].sort((a, b) => {
-    // Sort by completion status (incomplete first, completed last)
     if (a.completed && !b.completed) return 1;
     if (!a.completed && b.completed) return -1;
-    // Then by due date
-    return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+    const aDate = a.targetDate || a.createdAt;
+    const bDate = b.targetDate || b.createdAt;
+    return new Date(aDate).getTime() - new Date(bDate).getTime();
   });
 
   return (
     <div className={`flex flex-col h-full ${isCollapsed ? 'w-12' : 'w-[280px]'} transition-all duration-200`}>
-      {/* Header */}
       <div className={`flex items-center justify-between px-4 py-3 border-b border-[var(--theme-border-neutral-default)] ${isCollapsed ? 'px-2' : ''}`}>
         {!isCollapsed && (
           <>
-            <h3 className="text-sm font-semibold text-[var(--theme-text-default)]">
-              Milestones
-            </h3>
-            <span className="text-xs text-[var(--theme-text-low)]">
-              {milestones.length}
-            </span>
+            <h3 className="text-sm font-semibold text-[var(--theme-text-default)]">Milestones</h3>
+            <span className="text-xs text-[var(--theme-text-low)]">{milestones.length}</span>
           </>
         )}
         <button
@@ -110,29 +108,21 @@ export function MilestoneSidebar({
           className={`p-1 rounded hover:bg-[var(--theme-background-neutral-hover)] transition-colors ${isCollapsed ? 'mx-auto' : ''}`}
           title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
-          {isCollapsed ? (
-            <ChevronLeft size={16} className="text-[var(--theme-text-default)]" />
-          ) : (
-            <ChevronRight size={16} className="text-[var(--theme-text-default)]" />
-          )}
+          {isCollapsed ? <ChevronLeft size={16} className="text-[var(--theme-text-default)]" /> : <ChevronRight size={16} className="text-[var(--theme-text-default)]" />}
         </button>
       </div>
 
-      {/* Milestone List */}
       {!isCollapsed && (
         <div className="flex-1 overflow-y-auto">
           {sortedMilestones.length === 0 && !isAdding ? (
             <div className="px-4 py-6 text-center">
-              <p className="text-sm text-[var(--theme-text-low)]">
-                No milestones yet
-              </p>
+              <p className="text-sm text-[var(--theme-text-low)]">No milestones yet</p>
             </div>
           ) : (
             <div className="py-2">
               {sortedMilestones.map((milestone) => {
                 const isCompleted = milestone.completed;
-                const isOverdue =
-                  !isCompleted && new Date(milestone.dueDate) < new Date();
+                const isOverdue = !isCompleted && milestone.targetDate && new Date(milestone.targetDate) < new Date();
 
                 return (
                   <button
@@ -141,44 +131,21 @@ export function MilestoneSidebar({
                     onClick={() => onMilestoneClick(milestone)}
                     className="w-full px-4 py-2.5 flex items-start gap-3 hover:bg-[var(--theme-background-neutral-hover)] transition-colors text-left"
                   >
-                    {/* Status icon */}
                     <div className="flex-shrink-0 mt-0.5">
-                      {isCompleted ? (
-                        <CheckCircle2
-                          size={16}
-                          className="text-emerald-500"
-                        />
-                      ) : (
-                        <Circle
-                          size={16}
-                          className="text-[var(--theme-text-low)]"
-                        />
-                      )}
+                      {isCompleted ? <CheckCircle2 size={16} className="text-emerald-500" /> : <Circle size={16} className="text-[var(--theme-text-low)]" />}
                     </div>
-
-                    {/* Content */}
                     <div className="flex-1 min-w-0">
-                      <p
-                        className={`text-sm font-medium truncate ${
-                          isCompleted
-                            ? "text-[var(--theme-text-low)] line-through"
-                            : "text-[var(--theme-text-default)]"
-                        }`}
-                      >
+                      <p className={`text-sm font-medium truncate ${isCompleted ? "text-[var(--theme-text-low)] line-through" : "text-[var(--theme-text-default)]"}`}>
                         {milestone.title}
                       </p>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <Calendar size={12} className="text-[var(--theme-text-low)]" />
-                        <span
-                          className={`text-xs ${
-                            isOverdue
-                              ? "text-[var(--theme-text-danger)]"
-                              : "text-[var(--theme-text-low)]"
-                          }`}
-                        >
-                          {formatDate(milestone.dueDate)}
-                        </span>
-                      </div>
+                      {milestone.targetDate && (
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <Calendar size={12} className="text-[var(--theme-text-low)]" />
+                          <span className={`text-xs ${isOverdue ? "text-[var(--theme-text-danger)]" : "text-[var(--theme-text-low)]"}`}>
+                            {formatDate(milestone.targetDate)}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </button>
                 );
@@ -186,14 +153,9 @@ export function MilestoneSidebar({
             </div>
           )}
 
-          {/* Inline Add Form */}
           {isAdding && (
             <div className="px-4 py-3 border-t border-[var(--theme-border-neutral-default)]">
-              {error && (
-                <p className="text-xs text-[var(--theme-text-danger)] mb-2">
-                  {error}
-                </p>
-              )}
+              {error && <p className="text-xs text-[var(--theme-text-danger)] mb-2">{error}</p>}
               <input
                 type="text"
                 value={newTitle}
@@ -202,49 +164,22 @@ export function MilestoneSidebar({
                 className="w-full px-3 py-2 text-sm bg-[var(--theme-background-input-default)] border border-[var(--theme-border-neutral-default)] rounded-lg text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:outline-none focus:border-[var(--theme-border-neutral-high)]"
                 autoFocus
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    handleAddMilestone();
-                  }
-                  if (e.key === "Escape") {
-                    handleCancel();
-                  }
+                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAddMilestone(); }
+                  if (e.key === "Escape") handleCancel();
                 }}
               />
               <div className="mt-2">
-                <input
-                  type="date"
-                  value={newDueDate}
-                  onChange={(e) => setNewDueDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[var(--theme-background-input-default)] border border-[var(--theme-border-neutral-default)] rounded-lg text-[var(--theme-text-default)] focus:outline-none focus:border-[var(--theme-border-neutral-high)]"
-                />
+                <DateInput value={newDueDate} onChange={setNewDueDate} placeholder="Due date" />
               </div>
               <div className="flex items-center gap-2 mt-3">
-                <Button
-                  htmlType="button"
-                  variant="primary"
-                  size="small"
-                  onClick={handleAddMilestone}
-                  disabled={isSubmitting}
-                  className="flex-1"
-                >
+                <Button htmlType="button" variant="primary" size="small" onClick={handleAddMilestone} disabled={isSubmitting} className="flex-1">
                   {isSubmitting ? "Adding..." : "Add"}
                 </Button>
-                <Button
-                  htmlType="button"
-                  variant="secondary"
-                  size="small"
-                  onClick={handleCancel}
-                  disabled={isSubmitting}
-                  kind="icon-button"
-                  icon={<X size={14} />}
-                  aria-label="Cancel"
-                />
+                <Button htmlType="button" variant="secondary" size="small" onClick={handleCancel} disabled={isSubmitting} kind="icon-button" icon={<X size={14} />} aria-label="Cancel" />
               </div>
             </div>
           )}
 
-          {/* Add Button */}
           {!isAdding && (
             <div className="px-4 py-3 border-t border-[var(--theme-border-neutral-default)]">
               <button

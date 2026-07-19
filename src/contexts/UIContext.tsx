@@ -3,84 +3,61 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 
 interface UIState {
-  isAddEventModalOpen: boolean;
   isSidebarOpen: boolean;
-  selectedGoalId: string | null;
-  selectedMilestoneId: string | null;
-  editingEventId: string | null;
+  selectedTaskId: string | null;
   viewingEventId: string | null;
-  viewingEventType: 'goal' | 'milestone' | 'task' | null;
-  parentEventId: string | null; // For breadcrumb when viewing milestone
-  defaultSectionId: string | null; // Pre-selected section when adding task
-  defaultDate: string | null; // Pre-selected date when adding from calendar
+  parentEventId: string | null;
+  isCreatingEvent: boolean;
+  defaultSectionId: string | null;
+  defaultParentId: string | null;
+  defaultDate: string | null;
 }
 
 interface UIContextType extends UIState {
-  openAddEventModal: (eventIdOrSectionId?: string | null, isSection?: boolean, defaultDate?: string) => void;
-  closeAddEventModal: () => void;
-  openEventFullScreen: (eventId: string, eventType?: 'goal' | 'milestone' | 'task', parentId?: string) => void;
+  openAddEventModal: (sectionId?: string | null, isSection?: boolean, defaultDate?: string, parentId?: string | null) => void;
+  openEventFullScreen: (eventId: string, parentId?: string) => void;
   closeEventFullScreen: () => void;
   navigateToParentEvent: () => void;
   toggleSidebar: () => void;
-  selectGoal: (goalId: string | null) => void;
-  selectMilestone: (milestoneId: string | null) => void;
+  selectTask: (taskId: string | null) => void;
 }
 
 const UIContext = createContext<UIContextType | undefined>(undefined);
 
 export function UIProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<UIState>({
-    isAddEventModalOpen: false,
     isSidebarOpen: true,
-    selectedGoalId: null,
-    selectedMilestoneId: null,
-    editingEventId: null,
+    selectedTaskId: null,
     viewingEventId: null,
-    viewingEventType: null,
     parentEventId: null,
+    isCreatingEvent: false,
     defaultSectionId: null,
+    defaultParentId: null,
     defaultDate: null,
   });
 
-  const openAddEventModal = (eventIdOrSectionId?: string | null, isSection?: boolean, defaultDate?: string) => {
-    if (isSection) {
-      // Opening modal for new task in a specific section
-      setState(prev => ({
-        ...prev,
-        isAddEventModalOpen: true,
-        editingEventId: null,
-        defaultSectionId: eventIdOrSectionId || null,
-        defaultDate: defaultDate || null,
-      }));
-    } else {
-      // Opening modal for editing an existing event or creating new without section
-      setState(prev => ({
-        ...prev,
-        isAddEventModalOpen: true,
-        editingEventId: eventIdOrSectionId || null,
-        defaultSectionId: null,
-        defaultDate: defaultDate || null,
-      }));
-    }
-  };
-
-  const closeAddEventModal = () => {
+  const openAddEventModal = (sectionId?: string | null, isSection?: boolean, defaultDate?: string, parentId?: string | null) => {
     setState(prev => ({
       ...prev,
-      isAddEventModalOpen: false,
-      editingEventId: null,
-      defaultSectionId: null,
-      defaultDate: null,
+      viewingEventId: null,
+      parentEventId: null,
+      isCreatingEvent: true,
+      defaultSectionId: isSection ? (sectionId || null) : null,
+      defaultParentId: parentId || null,
+      defaultDate: defaultDate || null,
     }));
   };
 
-  const openEventFullScreen = (eventId: string, eventType: 'goal' | 'milestone' | 'task' = 'goal', parentId?: string) => {
+  const openEventFullScreen = (eventId: string, parentId?: string) => {
     setState(prev => ({
       ...prev,
       viewingEventId: eventId,
-      viewingEventType: eventType,
-      selectedGoalId: (eventType === 'goal' || eventType === 'task') ? eventId : prev.selectedGoalId,
+      selectedTaskId: eventId,
       parentEventId: parentId || null,
+      isCreatingEvent: false,
+      defaultSectionId: null,
+      defaultParentId: null,
+      defaultDate: null,
     }));
   };
 
@@ -88,8 +65,11 @@ export function UIProvider({ children }: { children: ReactNode }) {
     setState(prev => ({
       ...prev,
       viewingEventId: null,
-      viewingEventType: null,
       parentEventId: null,
+      isCreatingEvent: false,
+      defaultSectionId: null,
+      defaultParentId: null,
+      defaultDate: null,
     }));
   };
 
@@ -99,8 +79,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       return {
         ...prev,
         viewingEventId: prev.parentEventId,
-        viewingEventType: 'goal',
-        selectedGoalId: prev.parentEventId,
+        selectedTaskId: prev.parentEventId,
         parentEventId: null,
       };
     });
@@ -113,17 +92,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
     }));
   };
 
-  const selectGoal = (goalId: string | null) => {
+  const selectTask = (taskId: string | null) => {
     setState(prev => ({
       ...prev,
-      selectedGoalId: goalId,
-    }));
-  };
-
-  const selectMilestone = (milestoneId: string | null) => {
-    setState(prev => ({
-      ...prev,
-      selectedMilestoneId: milestoneId,
+      selectedTaskId: taskId,
     }));
   };
 
@@ -132,13 +104,11 @@ export function UIProvider({ children }: { children: ReactNode }) {
       value={{
         ...state,
         openAddEventModal,
-        closeAddEventModal,
         openEventFullScreen,
         closeEventFullScreen,
         navigateToParentEvent,
         toggleSidebar,
-        selectGoal,
-        selectMilestone,
+        selectTask,
       }}
     >
       {children}
