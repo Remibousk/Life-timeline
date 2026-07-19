@@ -534,6 +534,31 @@
   --theme-background-accent-neutral-low: var(--light-background-accent-neutral-low);
   --theme-background-accent-blue-low: var(--light-background-accent-blue-low);
   
+  /* Event colors - designed for visibility on timeline */
+  --theme-event-color-purple: #A55FFF;
+  --theme-event-color-blue: #5258FF;
+  --theme-event-color-green: #4A8336;
+  --theme-event-color-yellow: #D19C00;
+  --theme-event-color-orange: #E05E17;
+  --theme-event-color-red: #E14221;
+  --theme-event-color-sky: #3C787E;
+  /* Event colors with 20% opacity (for backgrounds) */
+  --theme-event-color-purple-20: #A55FFF33;
+  --theme-event-color-blue-20: #5258FF33;
+  --theme-event-color-green-20: #4A833633;
+  --theme-event-color-yellow-20: #D19C0033;
+  --theme-event-color-orange-20: #E05E1733;
+  --theme-event-color-red-20: #E1422133;
+  --theme-event-color-sky-20: #3C787E33;
+  /* Event colors with 60% opacity */
+  --theme-event-color-purple-60: #A55FFF99;
+  --theme-event-color-blue-60: #5258FF99;
+  --theme-event-color-green-60: #4A833699;
+  --theme-event-color-yellow-60: #D19C0099;
+  --theme-event-color-orange-60: #E05E1799;
+  --theme-event-color-red-60: #E1422199;
+  --theme-event-color-sky-60: #3C787E99;
+  
   --theme-border-neutral-default: var(--light-border-neutral-default);
   --theme-border-neutral-low: var(--light-border-neutral-low);
   --theme-border-neutral-medium: var(--light-border-neutral-medium);
@@ -612,6 +637,31 @@
     --theme-background-accent-neutral-low: var(--dark-background-accent-neutral-low);
     --theme-background-accent-blue-low: var(--dark-background-accent-blue-low);
     
+    /* Event colors - designed for visibility on timeline */
+    --theme-event-color-purple: #B57EFF;
+    --theme-event-color-blue: #7584FF;
+    --theme-event-color-green: #82BD6C;
+    --theme-event-color-yellow: #FFE40D;
+    --theme-event-color-orange: #F19546;
+    --theme-event-color-red: #FB866F;
+    --theme-event-color-sky: #62ADAF;
+    /* Event colors with 20% opacity (for backgrounds) */
+    --theme-event-color-purple-20: #B57EFF33;
+    --theme-event-color-blue-20: #7584FF33;
+    --theme-event-color-green-20: #82BD6C33;
+    --theme-event-color-yellow-20: #FFE40D33;
+    --theme-event-color-orange-20: #F1954633;
+    --theme-event-color-red-20: #FB866F33;
+    --theme-event-color-sky-20: #62ADAF33;
+    /* Event colors with 60% opacity */
+    --theme-event-color-purple-60: #B57EFF99;
+    --theme-event-color-blue-60: #7584FF99;
+    --theme-event-color-green-60: #82BD6C99;
+    --theme-event-color-yellow-60: #FFE40D99;
+    --theme-event-color-orange-60: #F1954699;
+    --theme-event-color-red-60: #FB866F99;
+    --theme-event-color-sky-60: #62ADAF99;
+    
     --theme-border-neutral-default: var(--dark-border-neutral-default);
     --theme-border-neutral-low: var(--dark-border-neutral-low);
     --theme-border-neutral-medium: var(--dark-border-neutral-medium);
@@ -689,6 +739,31 @@
   --theme-background-input-pressed: var(--dark-background-input-pressed);
   --theme-background-accent-neutral-low: var(--dark-background-accent-neutral-low);
   --theme-background-accent-blue-low: var(--dark-background-accent-blue-low);
+  
+  /* Event colors - designed for visibility on timeline */
+  --theme-event-color-purple: #B57EFF;
+  --theme-event-color-blue: #7584FF;
+  --theme-event-color-green: #82BD6C;
+  --theme-event-color-yellow: #FFE40D;
+  --theme-event-color-orange: #F19546;
+  --theme-event-color-red: #FB866F;
+  --theme-event-color-sky: #62ADAF;
+  /* Event colors with 20% opacity (for backgrounds) */
+  --theme-event-color-purple-20: #B57EFF33;
+  --theme-event-color-blue-20: #7584FF33;
+  --theme-event-color-green-20: #82BD6C33;
+  --theme-event-color-yellow-20: #FFE40D33;
+  --theme-event-color-orange-20: #F1954633;
+  --theme-event-color-red-20: #FB866F33;
+  --theme-event-color-sky-20: #62ADAF33;
+  /* Event colors with 60% opacity */
+  --theme-event-color-purple-60: #B57EFF99;
+  --theme-event-color-blue-60: #7584FF99;
+  --theme-event-color-green-60: #82BD6C99;
+  --theme-event-color-yellow-60: #FFE40D99;
+  --theme-event-color-orange-60: #F1954699;
+  --theme-event-color-red-60: #FB866F99;
+  --theme-event-color-sky-60: #62ADAF99;
   
   --theme-border-neutral-default: var(--dark-border-neutral-default);
   --theme-border-neutral-low: var(--dark-border-neutral-low);

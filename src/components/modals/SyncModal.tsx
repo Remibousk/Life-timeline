@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { X, Upload, Download, RefreshCw, Check, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/Button';
+import { DateInput } from '@/components/DateInput';
 import { useTimeline } from '@/contexts/TimelineContext';
 import { format, startOfMonth, endOfMonth, addMonths } from 'date-fns';
 
@@ -262,22 +263,18 @@ export function SyncModal({ isOpen, onClose }: SyncModalProps) {
                   <label className="block text-xs font-medium text-[var(--theme-text-low)] mb-1">
                     From
                   </label>
-                  <input
-                    type="date"
+                  <DateInput
                     value={pullDateRange.start}
-                    onChange={(e) => setPullDateRange(prev => ({ ...prev, start: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-[var(--theme-border-neutral-default)] rounded-lg bg-[var(--theme-background-input-default)] text-[var(--theme-text-default)]"
+                    onChange={(val) => setPullDateRange(prev => ({ ...prev, start: val }))}
                   />
                 </div>
                 <div className="flex-1">
                   <label className="block text-xs font-medium text-[var(--theme-text-low)] mb-1">
                     To
                   </label>
-                  <input
-                    type="date"
+                  <DateInput
                     value={pullDateRange.end}
-                    onChange={(e) => setPullDateRange(prev => ({ ...prev, end: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-[var(--theme-border-neutral-default)] rounded-lg bg-[var(--theme-background-input-default)] text-[var(--theme-text-default)]"
+                    onChange={(val) => setPullDateRange(prev => ({ ...prev, end: val }))}
                   />
                 </div>
               </div>

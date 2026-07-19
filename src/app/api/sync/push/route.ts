@@ -7,7 +7,7 @@ import {
   updateSyncMapping,
   deleteSyncMapping 
 } from '@/lib/sync';
-import { getTaskById, getGoalById } from '@/lib/storage';
+import { getTaskById } from '@/lib/storage';
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,45 +31,16 @@ export async function POST(request: NextRequest) {
 
     for (const taskId of taskIds) {
       try {
-        // Try to get as task first, then as goal (for backward compatibility)
-        let task = await getTaskById(taskId);
-        let goal = null;
-        let isCompleted = false;
-        let startDate: string | null = null;
-        let targetDate: string | null = null;
-        let title = '';
-        let description = '';
-        let updatedAt = new Date().toISOString();
+        const task = await getTaskById(taskId);
 
-        if (task) {
-          isCompleted = task.completed;
-          startDate = task.startDate || null;
-          targetDate = task.targetDate || null;
-          title = task.title;
-          description = task.description || '';
-          updatedAt = task.updatedAt;
-        } else {
-          goal = await getGoalById(taskId);
-          if (goal) {
-            isCompleted = goal.status === 'completed';
-            startDate = goal.startDate;
-            targetDate = goal.targetDate;
-            title = goal.title;
-            description = goal.description || '';
-            updatedAt = goal.updatedAt;
-          }
-        }
-
-        if (!task && !goal) {
+        if (!task) {
           results.push({ taskId, success: false, error: 'Task not found' });
           continue;
         }
 
-        // Check if already synced
         const existingMapping = await getSyncMappingByTaskId(userId, taskId);
 
-        // If completed, delete from Google Calendar
-        if (isCompleted) {
+        if (task.completed) {
           if (existingMapping) {
             try {
               await deleteEvent(calendarClient, existingMapping.googleEventId);
@@ -82,7 +53,6 @@ export async function POST(request: NextRequest) {
               });
             } catch (deleteError) {
               console.error(`Failed to delete completed event ${taskId}:`, deleteError);
-              // Still remove the mapping even if Google delete fails
               await deleteSyncMapping(userId, taskId);
               results.push({ 
                 taskId, 
@@ -100,24 +70,23 @@ export async function POST(request: NextRequest) {
           continue;
         }
 
-        if (!startDate && !targetDate) {
+        if (!task.startDate && !task.targetDate) {
           results.push({ taskId, success: false, error: 'Task has no dates' });
           continue;
         }
 
         const eventData = {
-          summary: title,
-          description: description || undefined,
-          start: startDate 
-            ? { date: startDate.split('T')[0] }
-            : { date: targetDate!.split('T')[0] },
-          end: targetDate 
-            ? { date: targetDate.split('T')[0] }
-            : { date: startDate!.split('T')[0] },
+          summary: task.title,
+          description: task.description || undefined,
+          start: task.startDate 
+            ? { date: task.startDate.split('T')[0] }
+            : { date: task.targetDate!.split('T')[0] },
+          end: task.targetDate 
+            ? { date: task.targetDate.split('T')[0] }
+            : { date: task.startDate!.split('T')[0] },
         };
 
         if (existingMapping) {
-          // Update existing Google event
           const updatedEvent = await updateEvent(
             calendarClient, 
             existingMapping.googleEventId, 
@@ -126,7 +95,7 @@ export async function POST(request: NextRequest) {
 
           await updateSyncMapping(userId, taskId, {
             lastSynced: new Date(),
-            lastLocalUpdate: new Date(updatedAt),
+            lastLocalUpdate: new Date(task.updatedAt),
           });
 
           results.push({ 
@@ -135,7 +104,6 @@ export async function POST(request: NextRequest) {
             googleEventId: updatedEvent.id 
           });
         } else {
-          // Create new Google event
           const newEvent = await createEvent(calendarClient, eventData);
 
           await createSyncMapping({
@@ -144,7 +112,7 @@ export async function POST(request: NextRequest) {
             googleEventId: newEvent.id,
             lastSynced: new Date(),
             syncDirection: 'push',
-            lastLocalUpdate: new Date(updatedAt),
+            lastLocalUpdate: new Date(task.updatedAt),
             lastGoogleUpdate: new Date(newEvent.updated),
           });
 

@@ -1,11 +1,5 @@
-import { Task, Section, Subtask, Milestone, Goal } from '@/types/goals';
-import { 
-  TaskInput, TaskUpdate, 
-  SectionInput, SectionUpdate, 
-  SubtaskInput, SubtaskUpdate,
-  MilestoneInput, MilestoneUpdate,
-  GoalInput, GoalUpdate 
-} from './schemas';
+import { Task, Section } from '@/types/goals';
+import { TaskInput, TaskUpdate, SectionInput, SectionUpdate } from './schemas';
 
 class ApiError extends Error {
   constructor(
@@ -30,7 +24,6 @@ async function handleResponse<T>(response: Response): Promise<T> {
   return response.json();
 }
 
-// ============ Tasks API ============
 export const tasksApi = {
   async getAll(): Promise<Task[]> {
     const response = await fetch('/api/tasks');
@@ -80,7 +73,6 @@ export const tasksApi = {
   },
 };
 
-// ============ Sections API ============
 export const sectionsApi = {
   async getAll(): Promise<Section[]> {
     const response = await fetch('/api/sections');
@@ -118,135 +110,6 @@ export const sectionsApi = {
   },
 };
 
-// ============ Subtasks API ============
-export const subtasksApi = {
-  async getAll(taskId?: string): Promise<Subtask[]> {
-    const url = taskId ? `/api/subtasks?taskId=${taskId}` : '/api/subtasks';
-    const response = await fetch(url);
-    return handleResponse<Subtask[]>(response);
-  },
-
-  async getById(id: string): Promise<Subtask> {
-    const response = await fetch(`/api/subtasks/${id}`);
-    return handleResponse<Subtask>(response);
-  },
-
-  async create(data: SubtaskInput): Promise<Subtask> {
-    const response = await fetch('/api/subtasks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<Subtask>(response);
-  },
-
-  async update(id: string, data: SubtaskUpdate): Promise<Subtask> {
-    const response = await fetch(`/api/subtasks/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<Subtask>(response);
-  },
-
-  async delete(id: string): Promise<void> {
-    const response = await fetch(`/api/subtasks/${id}`, {
-      method: 'DELETE',
-    });
-    await handleResponse<{ success: boolean }>(response);
-  },
-
-  async toggleComplete(id: string, completed: boolean): Promise<Subtask> {
-    const response = await fetch(`/api/subtasks/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        completed,
-        completedAt: completed ? new Date().toISOString() : null,
-      }),
-    });
-    return handleResponse<Subtask>(response);
-  },
-};
-
-// ============ Milestones API ============
-export const milestonesApi = {
-  async getAll(taskId?: string): Promise<Milestone[]> {
-    const url = taskId ? `/api/milestones?taskId=${taskId}` : '/api/milestones';
-    const response = await fetch(url);
-    return handleResponse<Milestone[]>(response);
-  },
-
-  async getById(id: string): Promise<Milestone> {
-    const response = await fetch(`/api/milestones/${id}`);
-    return handleResponse<Milestone>(response);
-  },
-
-  async create(data: MilestoneInput): Promise<Milestone> {
-    const response = await fetch('/api/milestones', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<Milestone>(response);
-  },
-
-  async update(id: string, data: MilestoneUpdate): Promise<Milestone> {
-    const response = await fetch(`/api/milestones/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<Milestone>(response);
-  },
-
-  async delete(id: string): Promise<void> {
-    const response = await fetch(`/api/milestones/${id}`, {
-      method: 'DELETE',
-    });
-    await handleResponse<{ success: boolean }>(response);
-  },
-};
-
-// ============ Legacy Goals API (for backward compatibility) ============
-export const goalsApi = {
-  async getAll(): Promise<Goal[]> {
-    const response = await fetch('/api/goals');
-    return handleResponse<Goal[]>(response);
-  },
-
-  async getById(id: string): Promise<Goal> {
-    const response = await fetch(`/api/goals/${id}`);
-    return handleResponse<Goal>(response);
-  },
-
-  async create(data: GoalInput): Promise<Goal> {
-    const response = await fetch('/api/goals', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<Goal>(response);
-  },
-
-  async update(id: string, data: GoalUpdate): Promise<Goal> {
-    const response = await fetch(`/api/goals/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return handleResponse<Goal>(response);
-  },
-
-  async delete(id: string): Promise<void> {
-    const response = await fetch(`/api/goals/${id}`, {
-      method: 'DELETE',
-    });
-    await handleResponse<{ success: boolean }>(response);
-  },
-};
-
-// ============ Calendar Sync API ============
 export const syncApi = {
   async pushToGoogle(taskIds: string[]): Promise<{ message: string; results: { taskId: string; success: boolean; googleEventId?: string; error?: string }[] }> {
     const response = await fetch('/api/sync/push', {
