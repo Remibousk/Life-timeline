@@ -133,6 +133,7 @@ function timelineReducer(state: TimelineState, action: TimelineAction): Timeline
 export function TimelineProvider({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn } = useAuth();
   const hasLoadedOnceRef = useRef(false);
+  const taskUpdateSeqRef = useRef<Map<string, number>>(new Map());
 
   const [state, dispatch] = useReducer(timelineReducer, {
     tasks: [],
@@ -251,8 +252,14 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateTask = useCallback(async (id: string, data: TaskUpdate): Promise<Task> => {
+    const seq = (taskUpdateSeqRef.current.get(id) ?? 0) + 1;
+    taskUpdateSeqRef.current.set(id, seq);
+
     const updated = await tasksApi.update(id, data);
-    dispatch({ type: 'UPDATE_TASK', payload: updated });
+    // Ignore stale out-of-order responses from earlier overlapping PUTs
+    if (taskUpdateSeqRef.current.get(id) === seq) {
+      dispatch({ type: 'UPDATE_TASK', payload: updated });
+    }
     return updated;
   }, []);
 

@@ -50,8 +50,8 @@ export async function POST(request: NextRequest) {
 
         const newTask = await createTask({
           id: uuidv4(),
-          title: event.summary,
-          description: event.description || '',
+          title: (event.summary || 'Untitled').slice(0, 200),
+          description: (event.description || '').slice(0, 50_000),
           startDate,
           targetDate: endDate || startDate,
           completed: false,

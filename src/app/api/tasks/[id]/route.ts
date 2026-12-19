@@ -52,6 +52,22 @@ export async function PUT(
       );
     }
 
+    const existingTask = await getTaskById(id);
+    if (!existingTask) {
+      return NextResponse.json({ error: 'Task not found' }, { status: 404 });
+    }
+
+    const effectiveStart =
+      validated.startDate !== undefined ? validated.startDate : existingTask.startDate;
+    const effectiveTarget =
+      validated.targetDate !== undefined ? validated.targetDate : existingTask.targetDate;
+    if (effectiveStart && effectiveTarget && effectiveTarget.slice(0, 10) < effectiveStart.slice(0, 10)) {
+      return NextResponse.json(
+        { error: 'targetDate must be on or after startDate' },
+        { status: 400 }
+      );
+    }
+
     const updatedTask = await updateTask(id, validated);
 
     if (!updatedTask) {

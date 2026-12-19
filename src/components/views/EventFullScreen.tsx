@@ -161,6 +161,8 @@ function EventFullScreenContent({
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDirtyRef = useRef(false);
+  const draftVersionRef = useRef(0);
+  const saveSeqRef = useRef(0);
 
   const [title, setTitle] = useState(() => (event ? event.title : ""));
   const [description, setDescription] = useState(() => (event ? event.description || "" : ""));
@@ -253,18 +255,23 @@ function EventFullScreenContent({
     }
   }, [isCreateMode]);
 
-  const saveChanges = useCallback(async () => {
-    if (!viewingEventId || isCreateMode) return;
+  const saveChanges = useCallback(async (): Promise<boolean> => {
+    if (!viewingEventId || isCreateMode) return true;
     const draft = draftRef.current;
     const trimmedTitle = draft.title.trim();
-    if (!trimmedTitle) return;
+    if (!trimmedTitle) {
+      setError("Event title cannot be empty.");
+      titleRef.current?.focus();
+      return false;
+    }
 
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = null;
     }
 
-    isDirtyRef.current = false;
+    const capturedDraftVersion = draftVersionRef.current;
+    const seq = ++saveSeqRef.current;
     setError(null);
     setIsSaving(true);
 
@@ -286,7 +293,7 @@ function EventFullScreenContent({
         };
         await updateTask(viewingEventId, payload);
 
-        if (draft.syncToGoogle) {
+        if (draft.syncToGoogle && saveSeqRef.current === seq) {
           setIsSyncingToGoogle(true);
           try {
             await syncApi.pushToGoogle([viewingEventId]);
@@ -304,18 +311,29 @@ function EventFullScreenContent({
         };
         await updateTask(viewingEventId, payload);
       }
+
+      // Only clear dirty flag if user hasn't typed newer changes while this save was in flight
+      if (draftVersionRef.current === capturedDraftVersion) {
+        isDirtyRef.current = false;
+      }
+      return true;
     } catch (err) {
       isDirtyRef.current = true;
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Failed to save changes.");
+      if (saveSeqRef.current === seq) {
+        if (err instanceof ApiError) {
+          setError(err.message);
+        } else if (err instanceof Error) {
+          setError(err.message);
+        } else {
+          setError("Failed to save changes.");
+        }
       }
       console.error("Error saving event:", err);
+      return false;
     } finally {
-      setIsSaving(false);
+      if (saveSeqRef.current === seq) {
+        setIsSaving(false);
+      }
     }
   }, [viewingEventId, isCreateMode, isGoal, updateTask]);
 
@@ -330,6 +348,7 @@ function EventFullScreenContent({
     (patch?: Partial<typeof draftRef.current>) => {
       if (patch) updateDraft(patch);
       if (isCreateMode) return;
+      draftVersionRef.current += 1;
       isDirtyRef.current = true;
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
@@ -352,21 +371,38 @@ function EventFullScreenContent({
 
   const handleClose = useCallback(async () => {
     if (isEditMode && isDirtyRef.current) {
-      await saveChanges();
+      const saved = await saveChanges();
+      if (!saved) return;
     }
     closeEventFullScreen();
   }, [isEditMode, saveChanges, closeEventFullScreen]);
 
-  // Escape key closes modal (unless confirm dialog is active)
+  // Escape closes innermost open layer first before closing the modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !showDeleteConfirm) {
-        handleClose();
+      if (e.key !== "Escape" || e.defaultPrevented || showDeleteConfirm) return;
+      if (showMoreMenu) {
+        e.preventDefault();
+        setShowMoreMenu(false);
+        return;
       }
+      if (showDependencyPicker) {
+        e.preventDefault();
+        setShowDependencyPicker(false);
+        return;
+      }
+      if (showMilestoneForm) {
+        e.preventDefault();
+        setShowMilestoneForm(false);
+        setNewMilestoneTitle("");
+        setNewMilestoneDate("");
+        return;
+      }
+      handleClose();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [handleClose, showDeleteConfirm]);
+  }, [handleClose, showDeleteConfirm, showMoreMenu, showDependencyPicker, showMilestoneForm]);
 
   useEffect(() => {
     if (titleRef.current) {
@@ -584,7 +620,10 @@ function EventFullScreenContent({
                 <button
                   type="button"
                   onClick={async () => {
-                    if (isDirtyRef.current) await saveChanges();
+                    if (isDirtyRef.current) {
+                      const saved = await saveChanges();
+                      if (!saved) return;
+                    }
                     openEventFullScreen(parentTask.id);
                   }}
                   className="text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] transition-colors truncate max-w-[200px]"
