@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo, FormEvent } from "react";
+import dynamic from "next/dynamic";
 import {
   ListChecks,
   AlertCircle,
@@ -10,14 +11,21 @@ import {
   CheckCircle2,
   RotateCcw,
   ChevronRight,
-  Plus,
 } from "lucide-react";
 import { useUI } from "@/contexts/UIContext";
 import { useTimeline } from "@/contexts/TimelineContext";
 import { Button } from "@/components/Button";
 import { DatePicker } from "@/components/DatePicker";
-import { DateInput } from "@/components/DateInput";
-import { MarkdownEditor } from "@/components/MarkdownEditor";
+import { MilestoneSidebar } from "@/components/MilestoneSidebar";
+import { EditorLoadingSkeleton } from "@/components/LoadingState";
+
+const MarkdownEditor = dynamic(
+  () => import("@/components/MarkdownEditor").then((m) => m.MarkdownEditor),
+  {
+    ssr: false,
+    loading: () => <EditorLoadingSkeleton />,
+  }
+);
 import {
   ColorPicker,
   EventColorId,
@@ -199,11 +207,6 @@ function EventFullScreenContent({
   const [isCompleting, setIsCompleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSyncingToGoogle, setIsSyncingToGoogle] = useState(false);
-
-  const [showMilestoneForm, setShowMilestoneForm] = useState(false);
-  const [newMilestoneTitle, setNewMilestoneTitle] = useState("");
-  const [newMilestoneDate, setNewMilestoneDate] = useState("");
-  const [isCreatingMilestone, setIsCreatingMilestone] = useState(false);
 
   // Keep latest draft in a ref so saveChanges never re-creates when `event` updates
   const draftRef = useRef({
@@ -389,18 +392,11 @@ function EventFullScreenContent({
         setShowDependencyPicker(false);
         return;
       }
-      if (showMilestoneForm) {
-        e.preventDefault();
-        setShowMilestoneForm(false);
-        setNewMilestoneTitle("");
-        setNewMilestoneDate("");
-        return;
-      }
       handleClose();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [handleClose, showDeleteConfirm, showMoreMenu, showDependencyPicker, showMilestoneForm]);
+  }, [handleClose, showDeleteConfirm, showMoreMenu, showDependencyPicker]);
 
   useEffect(() => {
     if (titleRef.current) {
@@ -542,50 +538,18 @@ function EventFullScreenContent({
     }
   };
 
-  const handleCreateMilestone = async () => {
-    if (!newMilestoneTitle.trim()) {
-      setError("Please enter a milestone title");
-      return;
-    }
-
-    if (!newMilestoneDate) {
-      setError("Please select a due date");
-      return;
-    }
-
-    if (!viewingEventId) return;
-
-    setError(null);
-    setIsCreatingMilestone(true);
-
-    try {
-      await createTask({
-        parentId: viewingEventId,
-        title: newMilestoneTitle.trim(),
-        description: "",
-        targetDate: toDateKeyOrNull(newMilestoneDate),
-        completed: false,
-        order: childTasks.length,
-        tags: [],
-        dependencies: [],
-      });
-
-      setNewMilestoneTitle("");
-      setNewMilestoneDate("");
-      setShowMilestoneForm(false);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Failed to create milestone");
+  const handleMilestoneClick = useCallback(
+    async (milestone: Task) => {
+      if (isDirtyRef.current) {
+        const saved = await saveChanges();
+        if (!saved) return;
       }
-      console.error("Error creating milestone:", err);
-    } finally {
-      setIsCreatingMilestone(false);
-    }
-  };
+      if (viewingEventId) {
+        openEventFullScreen(milestone.id, viewingEventId);
+      }
+    },
+    [saveChanges, viewingEventId, openEventFullScreen]
+  );
 
   const availableDependencies = useMemo(() => {
     if (!isGoal) return [];
@@ -838,76 +802,6 @@ function EventFullScreenContent({
                     </span>
                   </button>
                 )}
-
-                {isEditMode && isGoal && childTasks.length === 0 && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMilestoneForm(!showMilestoneForm);
-                        setShowDependencyPicker(false);
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] text-sm text-[var(--theme-text-default)] transition-colors"
-                    >
-                      <Plus size={16} />
-                      <span>Add milestone</span>
-                    </button>
-                    {showMilestoneForm && (
-                      <div className="absolute top-full left-0 mt-2 p-3 bg-[var(--theme-elevation-low)] border border-[var(--theme-border-neutral-default)] rounded-lg shadow-lg z-10 min-w-[250px]">
-                        <div className="space-y-3">
-                          <input
-                            type="text"
-                            value={newMilestoneTitle}
-                            onChange={(e) => setNewMilestoneTitle(e.target.value)}
-                            placeholder="Milestone title"
-                            className="w-full px-3 py-2 text-sm bg-[var(--theme-background-input-default)] border border-[var(--theme-border-neutral-default)] rounded text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:outline-none focus:border-[var(--theme-border-neutral-high)]"
-                            autoFocus
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && !e.shiftKey) {
-                                e.preventDefault();
-                                handleCreateMilestone();
-                              }
-                              if (e.key === "Escape") {
-                                setShowMilestoneForm(false);
-                                setNewMilestoneTitle("");
-                                setNewMilestoneDate("");
-                              }
-                            }}
-                          />
-                          <DateInput
-                            value={newMilestoneDate}
-                            onChange={setNewMilestoneDate}
-                            placeholder="Due date"
-                          />
-                          <div className="flex items-center gap-2">
-                            <Button
-                              htmlType="button"
-                              variant="primary"
-                              size="small"
-                              onClick={handleCreateMilestone}
-                              disabled={isCreatingMilestone}
-                              className="flex-1"
-                            >
-                              {isCreatingMilestone ? "Adding..." : "Add"}
-                            </Button>
-                            <Button
-                              htmlType="button"
-                              variant="text-subtle"
-                              size="small"
-                              onClick={() => {
-                                setShowMilestoneForm(false);
-                                setNewMilestoneTitle("");
-                                setNewMilestoneDate("");
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
 
               <div className="min-h-[200px] sm:min-h-[300px]">
@@ -922,6 +816,14 @@ function EventFullScreenContent({
               </div>
             </div>
           </div>
+
+          {isEditMode && isGoal && viewingEventId && (
+            <MilestoneSidebar
+              parentId={viewingEventId}
+              milestones={childTasks}
+              onMilestoneClick={handleMilestoneClick}
+            />
+          )}
         </div>
 
         {/* Footer */}

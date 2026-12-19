@@ -224,7 +224,7 @@ export function TimelineProvider({ children }: { children: ReactNode }) {
 
   const timelineTasks = useMemo<TaskWithChildren[]>(() => {
     return rootTasks
-      .filter((t) => t.startDate && t.targetDate)
+      .filter((t) => Boolean(t.startDate || t.targetDate))
       .map((task) => ({
         ...task,
         children: childrenByParentId.get(task.id) ?? [],
