@@ -195,7 +195,11 @@ export function MilestoneSidebar({
                     e.preventDefault();
                     handleAddMilestone();
                   }
-                  if (e.key === "Escape") handleCancel();
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleCancel();
+                  }
                 }}
               />
               <div className="mt-2">

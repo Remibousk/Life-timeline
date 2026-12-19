@@ -38,7 +38,7 @@ const EventFullScreen = dynamic(
 export default function Home() {
   const { currentView } = useView();
   const { loading, error } = useTimeline();
-  const { isCreatingEvent, viewingEventId } = useUI();
+  const { isCreatingEvent, viewingEventId, closeEventFullScreen } = useUI();
 
   const isEventModalOpen = isCreatingEvent || Boolean(viewingEventId);
 
@@ -49,9 +49,9 @@ export default function Home() {
 
       {/* Main content */}
       <MainContentArea className="flex flex-col overflow-hidden">
-        <ErrorBoundary fallbackTitle="Something went wrong in this view">
-          <FilterBar />
-          <div className="flex-1 min-h-0 overflow-hidden">
+        <FilterBar />
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <ErrorBoundary key={currentView} fallbackTitle="Something went wrong in this view">
             {loading ? (
               <ViewLoadingSkeleton title="Loading workspace" />
             ) : error ? (
@@ -66,13 +66,18 @@ export default function Home() {
                 {currentView === 'calendar' && <CalendarView />}
               </div>
             )}
-          </div>
-        </ErrorBoundary>
+          </ErrorBoundary>
+        </div>
       </MainContentArea>
 
       {/* Modals (code-split, only loaded when opened) */}
       {isEventModalOpen && (
-        <ErrorBoundary fallbackTitle="Error in event editor">
+        <ErrorBoundary
+          key={viewingEventId ?? 'create'}
+          overlay
+          onDismiss={closeEventFullScreen}
+          fallbackTitle="Error in event editor"
+        >
           <EventFullScreen />
         </ErrorBoundary>
       )}

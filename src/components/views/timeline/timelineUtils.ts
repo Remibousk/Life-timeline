@@ -46,6 +46,10 @@ export interface DragResizeState {
   initialLeft: number;
   initialWidth: number;
   spanKind: TaskSpanKind;
+  initialStartKey: string;
+  initialEndKey: string;
+  hasStartDate: boolean;
+  hasTargetDate: boolean;
 }
 
 export interface ClampedGeometry {
@@ -303,6 +307,60 @@ export function clampDragGeometry(
   return {
     left: drag.initialLeft,
     width: Math.max(minWidth, drag.initialWidth + deltaX),
+  };
+}
+
+/**
+ * Computes updated task date fields from a completed drag/resize gesture using the original
+ * date keys + pixel delta, so short bars rendered at MIN_TIMELINE_BAR_WIDTH never stretch at low zoom
+ * and deadline-only items never gain an unwanted startDate.
+ */
+export function computeDraggedTaskDates(
+  drag: Pick<
+    DragResizeState,
+    'type' | 'spanKind' | 'initialStartKey' | 'initialEndKey' | 'hasStartDate' | 'hasTargetDate'
+  >,
+  deltaX: number,
+  scale: number
+): { startDate?: string; targetDate?: string } {
+  const deltaDays = Math.round(deltaX / scale);
+
+  if (drag.spanKind === 'ongoing') {
+    return {
+      startDate: addDaysToDateKey(drag.initialStartKey, deltaDays),
+    };
+  }
+
+  if (drag.spanKind === 'point-in-time') {
+    const shifted = addDaysToDateKey(drag.initialStartKey, deltaDays);
+    if (!drag.hasStartDate && drag.hasTargetDate) {
+      return { targetDate: shifted };
+    }
+    if (drag.hasStartDate && !drag.hasTargetDate) {
+      return { startDate: shifted };
+    }
+    return { startDate: shifted, targetDate: shifted };
+  }
+
+  if (drag.type === 'move') {
+    return {
+      startDate: addDaysToDateKey(drag.initialStartKey, deltaDays),
+      targetDate: addDaysToDateKey(drag.initialEndKey, deltaDays),
+    };
+  }
+
+  if (drag.type === 'start') {
+    const candidateStart = addDaysToDateKey(drag.initialStartKey, deltaDays);
+    return {
+      startDate: candidateStart > drag.initialEndKey ? drag.initialEndKey : candidateStart,
+      targetDate: drag.initialEndKey,
+    };
+  }
+
+  const candidateEnd = addDaysToDateKey(drag.initialEndKey, deltaDays);
+  return {
+    startDate: drag.initialStartKey,
+    targetDate: candidateEnd < drag.initialStartKey ? drag.initialStartKey : candidateEnd,
   };
 }
 

@@ -392,18 +392,11 @@ function EventFullScreenContent({
         setShowDependencyPicker(false);
         return;
       }
-      if (showMilestoneForm) {
-        e.preventDefault();
-        setShowMilestoneForm(false);
-        setNewMilestoneTitle("");
-        setNewMilestoneDate("");
-        return;
-      }
       handleClose();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [handleClose, showDeleteConfirm, showMoreMenu, showDependencyPicker, showMilestoneForm]);
+  }, [handleClose, showDeleteConfirm, showMoreMenu, showDependencyPicker]);
 
   useEffect(() => {
     if (titleRef.current) {
@@ -548,7 +541,8 @@ function EventFullScreenContent({
   const handleMilestoneClick = useCallback(
     async (milestone: Task) => {
       if (isDirtyRef.current) {
-        await saveChanges();
+        const saved = await saveChanges();
+        if (!saved) return;
       }
       if (viewingEventId) {
         openEventFullScreen(milestone.id, viewingEventId);

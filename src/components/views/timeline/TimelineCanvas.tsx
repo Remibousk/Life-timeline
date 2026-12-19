@@ -63,7 +63,11 @@ interface TimelineCanvasProps {
     type: 'start' | 'end' | 'move',
     left: number,
     width: number,
-    spanKind: TaskSpanKind
+    spanKind: TaskSpanKind,
+    initialStartKey: string,
+    initialEndKey: string,
+    hasStartDate: boolean,
+    hasTargetDate: boolean
   ) => void;
   onOpenTask: (taskId: string, parentId?: string) => void;
   onToggleCompletedLane: () => void;
@@ -202,7 +206,20 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                 {!isPoint && (
                   <div
                     className="absolute left-0 top-0 bottom-0 w-2 hover:bg-[var(--theme-background-neutral-pressed)] cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
-                    onMouseDown={(e) => onBarMouseDown(e, task.id, 'start', left, width, span.kind)}
+                    onMouseDown={(e) =>
+                      onBarMouseDown(
+                        e,
+                        task.id,
+                        'start',
+                        left,
+                        width,
+                        span.kind,
+                        span.startKey,
+                        span.endKey,
+                        Boolean(task.startDate),
+                        Boolean(task.targetDate)
+                      )
+                    }
                   >
                     <div className="w-0.5 h-4 bg-[var(--theme-text-low)] rounded-full" />
                   </div>
@@ -210,7 +227,20 @@ export const TimelineCanvas = memo(function TimelineCanvas({
 
                 <div
                   className="flex-1 px-3 flex items-center min-w-0 relative z-[1]"
-                  onMouseDown={(e) => onBarMouseDown(e, task.id, 'move', left, width, span.kind)}
+                  onMouseDown={(e) =>
+                    onBarMouseDown(
+                      e,
+                      task.id,
+                      'move',
+                      left,
+                      width,
+                      span.kind,
+                      span.startKey,
+                      span.endKey,
+                      Boolean(task.startDate),
+                      Boolean(task.targetDate)
+                    )
+                  }
                 >
                   {isPoint && (
                     <span
@@ -234,7 +264,20 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                 {!isPoint && !isOngoing && (
                   <div
                     className="absolute right-0 top-0 bottom-0 w-2 hover:bg-[var(--theme-background-neutral-pressed)] cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
-                    onMouseDown={(e) => onBarMouseDown(e, task.id, 'end', left, width, span.kind)}
+                    onMouseDown={(e) =>
+                      onBarMouseDown(
+                        e,
+                        task.id,
+                        'end',
+                        left,
+                        width,
+                        span.kind,
+                        span.startKey,
+                        span.endKey,
+                        Boolean(task.startDate),
+                        Boolean(task.targetDate)
+                      )
+                    }
                   >
                     <div className="w-0.5 h-4 bg-[var(--theme-text-low)] rounded-full" />
                   </div>

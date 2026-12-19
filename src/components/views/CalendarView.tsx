@@ -310,11 +310,34 @@ export function CalendarView() {
     return items;
   }, [getRootTasks, googleEvents, syncedTaskIds, syncedPairs, filters]);
 
+  // Close overflow or Google-event dialog on Escape
+  useEffect(() => {
+    if (!selectedGoogleEvent && !overflowDay) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (selectedGoogleEvent) setSelectedGoogleEvent(null);
+      else if (overflowDay) setOverflowDay(null);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [selectedGoogleEvent, overflowDay]);
+
   const getItemsForDay = useCallback(
     (day: Date): CalendarItem[] => {
       const dayStart = startOfDay(day);
       const dayEnd = endOfDay(day);
-      return calendarItems.filter((item) => item.start <= dayEnd && item.end >= dayStart);
+      return calendarItems.filter((item) => {
+        if (item.allDay) {
+          return item.start <= dayEnd && item.end >= dayStart;
+        }
+        // Timed events ending at exact midnight (00:00) belong strictly to the preceding day
+        return (
+          item.start <= dayEnd &&
+          (item.end > dayStart ||
+            (item.end.getTime() === item.start.getTime() && item.start >= dayStart))
+        );
+      });
     },
     [calendarItems]
   );

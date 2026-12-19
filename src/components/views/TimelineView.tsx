@@ -19,6 +19,7 @@ import {
   dateKeyToX,
   xToDateKey,
   clampDragGeometry,
+  computeDraggedTaskDates,
   computeVisibleYears,
   computeVisibleMonths,
   packCompletedTaskRows,
@@ -363,7 +364,11 @@ export function TimelineView() {
       type: 'start' | 'end' | 'move',
       left: number,
       width: number,
-      spanKind: TaskSpanKind
+      spanKind: TaskSpanKind,
+      initialStartKey: string,
+      initialEndKey: string,
+      hasStartDate: boolean,
+      hasTargetDate: boolean
     ) => {
       e.stopPropagation();
       dragStartPosRef.current = { x: e.clientX, y: e.clientY };
@@ -374,6 +379,10 @@ export function TimelineView() {
         initialLeft: left,
         initialWidth: width,
         spanKind,
+        initialStartKey,
+        initialEndKey,
+        hasStartDate,
+        hasTargetDate,
       });
     },
     []
@@ -433,20 +442,8 @@ export function TimelineView() {
         return;
       }
 
-      const newLeft = parseFloat(barElement.style.left);
-      const newWidth = parseFloat(barElement.style.width);
-      const newStartKey = xToDateKey(newLeft, range.startKey, effectiveScale);
-      const newEndKey = xToDateKey(newLeft + newWidth, range.startKey, effectiveScale);
-
-      const updatePayload =
-        dragging.spanKind === 'ongoing'
-          ? { startDate: newStartKey }
-          : dragging.spanKind === 'point-in-time'
-            ? { startDate: newStartKey, targetDate: newStartKey }
-            : {
-                startDate: newStartKey,
-                targetDate: newEndKey < newStartKey ? newStartKey : newEndKey,
-              };
+      const rawDeltaX = e.clientX - dragging.initialX;
+      const updatePayload = computeDraggedTaskDates(dragging, rawDeltaX, effectiveScale);
 
       try {
         await updateTask(dragging.taskId, updatePayload);
@@ -459,7 +456,7 @@ export function TimelineView() {
         dragStartPosRef.current = null;
       }
     },
-    [dragging, effectiveScale, openEventFullScreen, range.startKey, selectTask, updateTask]
+    [dragging, effectiveScale, openEventFullScreen, selectTask, updateTask]
   );
 
   useEffect(() => {

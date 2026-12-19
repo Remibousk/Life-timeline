@@ -1,12 +1,14 @@
 'use client';
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertCircle, RotateCcw } from 'lucide-react';
+import { AlertCircle, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/Button';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
   fallbackTitle?: string;
+  overlay?: boolean;
+  onDismiss?: () => void;
 }
 
 interface ErrorBoundaryState {
@@ -35,42 +37,75 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.setState({ hasError: false, errorMessage: null });
   };
 
+  handleDismiss = () => {
+    this.setState({ hasError: false, errorMessage: null });
+    this.props.onDismiss?.();
+  };
+
   render() {
     if (this.state.hasError) {
+      const card = (
+        <div className="max-w-md w-full rounded-xl border border-[var(--theme-border-danger)] bg-[var(--theme-elevation-low)] p-6 shadow-xl">
+          <div className="rounded-lg bg-[var(--theme-background-danger-default)] p-4 mb-4">
+            <AlertCircle
+              size={28}
+              className="mx-auto mb-2 text-[var(--theme-icon-danger)]"
+            />
+            <h2 className="text-base font-semibold text-[var(--theme-text-high)] mb-1">
+              {this.props.fallbackTitle || 'Something went wrong'}
+            </h2>
+            <p className="text-sm text-[var(--theme-text-danger)] break-words">
+              {this.state.errorMessage}
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2">
+            {this.props.onDismiss && (
+              <Button
+                variant="secondary"
+                size="small"
+                onClick={this.handleDismiss}
+                icon={<X size={14} />}
+              >
+                Close
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="small"
+              onClick={this.handleReset}
+              icon={<RotateCcw size={14} />}
+            >
+              Try again
+            </Button>
+            <Button
+              variant="primary"
+              size="small"
+              onClick={() => window.location.reload()}
+            >
+              Reload page
+            </Button>
+          </div>
+        </div>
+      );
+
+      if (this.props.overlay) {
+        return (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-center"
+          >
+            {card}
+          </div>
+        );
+      }
+
       return (
         <div
           role="alert"
           className="flex h-full min-h-[240px] flex-col items-center justify-center p-6 text-center bg-[var(--theme-elevation-default)]"
         >
-          <div className="max-w-md rounded-xl border border-[var(--theme-border-danger)] bg-[var(--theme-background-danger-default)] p-6">
-            <AlertCircle
-              size={28}
-              className="mx-auto mb-3 text-[var(--theme-icon-danger)]"
-            />
-            <h2 className="text-base font-semibold text-[var(--theme-text-high)] mb-1">
-              {this.props.fallbackTitle || 'Something went wrong'}
-            </h2>
-            <p className="text-sm text-[var(--theme-text-danger)] mb-4 break-words">
-              {this.state.errorMessage}
-            </p>
-            <div className="flex items-center justify-center gap-2">
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={this.handleReset}
-                icon={<RotateCcw size={14} />}
-              >
-                Try again
-              </Button>
-              <Button
-                variant="primary"
-                size="small"
-                onClick={() => window.location.reload()}
-              >
-                Reload page
-              </Button>
-            </div>
-          </div>
+          {card}
         </div>
       );
     }

@@ -33,7 +33,7 @@ export function matchesTaskFilters(task: Task, filters: FilterState): boolean {
     if (taskSection !== filters.sectionId) return false;
   }
 
-  if (filters.dateRange) {
+  if (filters.dateRange && (filters.dateRange.start || filters.dateRange.end)) {
     const startKey = toDateKey(task.startDate) ?? toDateKey(task.targetDate);
     const endKey = toDateKey(task.targetDate) ?? startKey;
     if (!startKey || !endKey) return false;
