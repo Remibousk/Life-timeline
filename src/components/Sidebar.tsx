@@ -31,7 +31,11 @@ function getSidebarCollapseSnapshot() {
     return false;
   }
 
-  return window.localStorage.getItem(SIDEBAR_COLLAPSE_STORAGE_KEY) === 'true';
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
 }
 
 // Material Symbols "dock_to_left" icon
@@ -60,7 +64,11 @@ export function Sidebar() {
 
   const toggleSidebar = () => {
     const nextValue = !isCollapsed;
-    window.localStorage.setItem(SIDEBAR_COLLAPSE_STORAGE_KEY, String(nextValue));
+    try {
+      window.localStorage.setItem(SIDEBAR_COLLAPSE_STORAGE_KEY, String(nextValue));
+    } catch {
+      // Ignore storage write errors
+    }
     window.dispatchEvent(new Event(SIDEBAR_STORAGE_EVENT));
   };
 
@@ -76,7 +84,11 @@ export function Sidebar() {
     >
       {/* Header with profile and toggle */}
       <div className={`flex items-center py-4 ${isCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
-        <div className={`${isCollapsed ? 'opacity-0 w-0 overflow-hidden' : 'opacity-100 transition-opacity duration-200'}`}>
+        <div
+          hidden={isCollapsed}
+          aria-hidden={isCollapsed}
+          className={`${isCollapsed ? 'opacity-0 w-0 overflow-hidden' : 'opacity-100 transition-opacity duration-200'}`}
+        >
           <ProfileMenu />
         </div>
         <button
@@ -90,7 +102,11 @@ export function Sidebar() {
       </div>
 
       {/* Add Button */}
-      <div className={`px-4 py-4 ${isCollapsed ? 'opacity-0 h-0 overflow-hidden py-0' : 'opacity-100 transition-opacity duration-200'}`}>
+      <div
+        hidden={isCollapsed}
+        aria-hidden={isCollapsed}
+        className={`px-4 py-4 ${isCollapsed ? 'opacity-0 h-0 overflow-hidden py-0' : 'opacity-100 transition-opacity duration-200'}`}
+      >
         <Button
           onClick={() => openAddEventModal()}
           variant="tertiary"
@@ -103,7 +119,11 @@ export function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className={`flex-1 px-4 py-2 ${isCollapsed ? 'opacity-0 overflow-hidden' : 'opacity-100 transition-opacity duration-200'}`}>
+      <nav
+        hidden={isCollapsed}
+        aria-hidden={isCollapsed}
+        className={`flex-1 px-4 py-2 ${isCollapsed ? 'opacity-0 overflow-hidden' : 'opacity-100 transition-opacity duration-200'}`}
+      >
         <ViewSwitcher orientation="vertical" />
       </nav>
     </aside>

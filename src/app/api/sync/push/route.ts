@@ -1,30 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 import { getCalendarClient, createEvent, updateEvent, deleteEvent } from '@/lib/google-calendar';
-import { 
-  getSyncMappingByTaskId, 
-  createSyncMapping, 
+import {
+  getSyncMappingByTaskId,
+  createSyncMapping,
   updateSyncMapping,
-  deleteSyncMapping 
+  deleteSyncMapping,
 } from '@/lib/sync';
 import { getTaskById } from '@/lib/storage';
+import { syncPushSchema } from '@/lib/schemas';
+import { requireAuth, parseJsonBody, handleApiError } from '@/lib/api-auth';
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-    }
+    const authResult = await requireAuth();
+    if (authResult.response) return authResult.response;
+    const { userId } = authResult;
 
-    const body = await request.json();
-    const { taskIds } = body as { taskIds: string[] };
+    const parsed = await parseJsonBody(request);
+    if (parsed.response) return parsed.response;
 
-    if (!taskIds || !Array.isArray(taskIds) || taskIds.length === 0) {
-      return NextResponse.json(
-        { error: 'taskIds array is required' },
-        { status: 400 }
-      );
-    }
+    const { taskIds } = syncPushSchema.parse(parsed.data);
 
     const calendarClient = await getCalendarClient();
     const results: { taskId: string; success: boolean; googleEventId?: string; error?: string }[] = [];
@@ -45,26 +40,23 @@ export async function POST(request: NextRequest) {
             try {
               await deleteEvent(calendarClient, existingMapping.googleEventId);
               await deleteSyncMapping(userId, taskId);
-              results.push({ 
-                taskId, 
-                success: true, 
+              results.push({
+                taskId,
+                success: true,
                 googleEventId: existingMapping.googleEventId,
-                error: 'Removed from calendar (completed)' 
               });
             } catch (deleteError) {
               console.error(`Failed to delete completed event ${taskId}:`, deleteError);
               await deleteSyncMapping(userId, taskId);
-              results.push({ 
-                taskId, 
-                success: true, 
-                error: 'Mapping removed (event may already be deleted)' 
+              results.push({
+                taskId,
+                success: true,
               });
             }
           } else {
-            results.push({ 
-              taskId, 
-              success: true, 
-              error: 'Completed task not synced to calendar' 
+            results.push({
+              taskId,
+              success: true,
             });
           }
           continue;
@@ -78,18 +70,18 @@ export async function POST(request: NextRequest) {
         const eventData = {
           summary: task.title,
           description: task.description || undefined,
-          start: task.startDate 
+          start: task.startDate
             ? { date: task.startDate.split('T')[0] }
             : { date: task.targetDate!.split('T')[0] },
-          end: task.targetDate 
+          end: task.targetDate
             ? { date: task.targetDate.split('T')[0] }
             : { date: task.startDate!.split('T')[0] },
         };
 
         if (existingMapping) {
           const updatedEvent = await updateEvent(
-            calendarClient, 
-            existingMapping.googleEventId, 
+            calendarClient,
+            existingMapping.googleEventId,
             eventData
           );
 
@@ -98,10 +90,10 @@ export async function POST(request: NextRequest) {
             lastLocalUpdate: new Date(task.updatedAt),
           });
 
-          results.push({ 
-            taskId, 
-            success: true, 
-            googleEventId: updatedEvent.id 
+          results.push({
+            taskId,
+            success: true,
+            googleEventId: updatedEvent.id,
           });
         } else {
           const newEvent = await createEvent(calendarClient, eventData);
@@ -116,32 +108,30 @@ export async function POST(request: NextRequest) {
             lastGoogleUpdate: new Date(newEvent.updated),
           });
 
-          results.push({ 
-            taskId, 
-            success: true, 
-            googleEventId: newEvent.id 
+          results.push({
+            taskId,
+            success: true,
+            googleEventId: newEvent.id,
           });
         }
       } catch (error) {
         console.error(`Failed to push task ${taskId}:`, error);
-        results.push({ 
-          taskId, 
-          success: false, 
-          error: error instanceof Error ? error.message : 'Unknown error' 
+        results.push({
+          taskId,
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
         });
       }
     }
 
-    const successCount = results.filter(r => r.success).length;
-    const failureCount = results.filter(r => !r.success).length;
+    const successCount = results.filter((r) => r.success).length;
+    const failureCount = results.filter((r) => !r.success).length;
 
     return NextResponse.json({
       message: `Pushed ${successCount} tasks to Google Calendar${failureCount > 0 ? `, ${failureCount} failed` : ''}`,
       results,
     });
   } catch (error) {
-    console.error('Push sync error:', error);
-    
     if (error instanceof Error) {
       if (error.message.includes('Not authenticated')) {
         return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
@@ -154,9 +144,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json(
-      { error: 'Failed to sync tasks to Google Calendar' },
-      { status: 500 }
-    );
+    return handleApiError(error, 'Failed to sync tasks to Google Calendar');
   }
 }

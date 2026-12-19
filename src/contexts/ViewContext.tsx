@@ -1,6 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useState, ReactNode, useCallback, useMemo, useSyncExternalStore } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  ReactNode,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+} from 'react';
 import { ViewType, FilterState, TimelineZoomLevel } from '@/types/goals';
 
 const ZOOM_LEVELS: TimelineZoomLevel[] = [
@@ -10,6 +18,9 @@ const ZOOM_LEVELS: TimelineZoomLevel[] = [
   { scale: 32, label: 'Week', minGridUnit: 'week' },
   { scale: 100, label: 'Day', minGridUnit: 'day' },
 ];
+
+const MIN_SCALE = ZOOM_LEVELS[0].scale;
+const MAX_SCALE = ZOOM_LEVELS[ZOOM_LEVELS.length - 1].scale;
 
 interface ViewContextType {
   currentView: ViewType;
@@ -43,10 +54,18 @@ function getStoredViewSnapshot(): ViewType {
     return 'timeline';
   }
 
-  const storedView = window.localStorage.getItem(VIEW_STORAGE_KEY);
-
-  if (storedView === 'timeline' || storedView === 'list' || storedView === 'calendar' || storedView === 'completed') {
-    return storedView;
+  try {
+    const storedView = window.localStorage.getItem(VIEW_STORAGE_KEY);
+    if (
+      storedView === 'timeline' ||
+      storedView === 'list' ||
+      storedView === 'calendar' ||
+      storedView === 'completed'
+    ) {
+      return storedView;
+    }
+  } catch {
+    // Ignore storage access errors (e.g. private browsing / restricted iframe)
   }
 
   return 'timeline';
@@ -72,47 +91,55 @@ export function ViewProvider({ children }: { children: ReactNode }) {
   const currentView = useSyncExternalStore(
     subscribeToStoredView,
     getStoredViewSnapshot,
-    () => 'timeline'
+    (): ViewType => 'timeline'
   );
   const [filters, setFilters] = useState<FilterState>(defaultFilters);
   const [zoomLevel, setZoomLevel] = useState<TimelineZoomLevel>(ZOOM_LEVELS[2]); // Default to Month
+
   const setCurrentView = useCallback((view: ViewType) => {
-    window.localStorage.setItem(VIEW_STORAGE_KEY, view);
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, view);
+    } catch {
+      // Ignore storage write errors
+    }
     window.dispatchEvent(new Event(VIEW_STORAGE_EVENT));
   }, []);
 
-  const updateFilter = useCallback(<K extends keyof FilterState,>(key: K, value: FilterState[K]) => {
-    setFilters(prev => ({ ...prev, [key]: value }));
-  }, []);
+  const updateFilter = useCallback(
+    <K extends keyof FilterState>(key: K, value: FilterState[K]) => {
+      setFilters((prev) => ({ ...prev, [key]: value }));
+    },
+    []
+  );
 
   const clearFilters = useCallback(() => {
     setFilters(defaultFilters);
   }, []);
 
   const zoomIn = useCallback(() => {
-    const currentIndex = ZOOM_LEVELS.findIndex(z => z.scale === zoomLevel.scale);
-    if (currentIndex < ZOOM_LEVELS.length - 1) {
-      setZoomLevel(ZOOM_LEVELS[currentIndex + 1]);
-    }
-  }, [zoomLevel.scale]);
+    setZoomLevel((prev) => {
+      const next = ZOOM_LEVELS.find((z) => z.scale > prev.scale + 1e-6);
+      return next ?? ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
+    });
+  }, []);
 
   const zoomOut = useCallback(() => {
-    const currentIndex = ZOOM_LEVELS.findIndex(z => z.scale === zoomLevel.scale);
-    if (currentIndex > 0) {
-      setZoomLevel(ZOOM_LEVELS[currentIndex - 1]);
-    }
-  }, [zoomLevel.scale]);
-
-  const MIN_SCALE = ZOOM_LEVELS[0].scale;
-  const MAX_SCALE = ZOOM_LEVELS[ZOOM_LEVELS.length - 1].scale;
+    setZoomLevel((prev) => {
+      for (let i = ZOOM_LEVELS.length - 1; i >= 0; i--) {
+        if (ZOOM_LEVELS[i].scale < prev.scale - 1e-6) {
+          return ZOOM_LEVELS[i];
+        }
+      }
+      return ZOOM_LEVELS[0];
+    });
+  }, []);
 
   const adjustZoom = useCallback((delta: number) => {
-    setZoomLevel(prev => {
-      // Use exponential scaling for smooth feel
-      const factor = 1 - delta * 0.003;
+    setZoomLevel((prev) => {
+      // Exponential scaling stays strictly positive for any wheel delta
+      const factor = Math.exp(-delta * 0.003);
       const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
-      
-      // Find the closest zoom level for the label
+
       let closestLevel = ZOOM_LEVELS[0];
       let closestDist = Math.abs(Math.log(newScale) - Math.log(ZOOM_LEVELS[0].scale));
       for (const level of ZOOM_LEVELS) {
@@ -122,45 +149,44 @@ export function ViewProvider({ children }: { children: ReactNode }) {
           closestLevel = level;
         }
       }
-      
+
       return {
         scale: newScale,
         label: closestLevel.label,
         minGridUnit: closestLevel.minGridUnit,
       };
     });
-  }, [MAX_SCALE, MIN_SCALE]);
+  }, []);
 
-  const value = useMemo(() => ({
-    currentView,
-    setCurrentView,
-    filters,
-    setFilters,
-    updateFilter,
-    clearFilters,
-    zoomLevel,
-    setZoomLevel,
-    zoomIn,
-    zoomOut,
-    adjustZoom,
-    zoomLevels: ZOOM_LEVELS,
-  }), [
-    currentView,
-    setCurrentView,
-    filters,
-    updateFilter,
-    clearFilters,
-    zoomLevel,
-    zoomIn,
-    zoomOut,
-    adjustZoom,
-  ]);
-
-  return (
-    <ViewContext.Provider value={value}>
-      {children}
-    </ViewContext.Provider>
+  const value = useMemo(
+    () => ({
+      currentView,
+      setCurrentView,
+      filters,
+      setFilters,
+      updateFilter,
+      clearFilters,
+      zoomLevel,
+      setZoomLevel,
+      zoomIn,
+      zoomOut,
+      adjustZoom,
+      zoomLevels: ZOOM_LEVELS,
+    }),
+    [
+      currentView,
+      setCurrentView,
+      filters,
+      updateFilter,
+      clearFilters,
+      zoomLevel,
+      zoomIn,
+      zoomOut,
+      adjustZoom,
+    ]
   );
+
+  return <ViewContext.Provider value={value}>{children}</ViewContext.Provider>;
 }
 
 export function useView() {

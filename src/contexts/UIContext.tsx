@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, ReactNode } from 'react';
 
 interface UIState {
   isSidebarOpen: boolean;
@@ -14,7 +14,12 @@ interface UIState {
 }
 
 interface UIContextType extends UIState {
-  openAddEventModal: (sectionId?: string | null, isSection?: boolean, defaultDate?: string, parentId?: string | null) => void;
+  openAddEventModal: (
+    sectionId?: string | null,
+    isSection?: boolean,
+    defaultDate?: string,
+    parentId?: string | null
+  ) => void;
   openEventFullScreen: (eventId: string, parentId?: string) => void;
   closeEventFullScreen: () => void;
   navigateToParentEvent: () => void;
@@ -36,20 +41,28 @@ export function UIProvider({ children }: { children: ReactNode }) {
     defaultDate: null,
   });
 
-  const openAddEventModal = (sectionId?: string | null, isSection?: boolean, defaultDate?: string, parentId?: string | null) => {
-    setState(prev => ({
-      ...prev,
-      viewingEventId: null,
-      parentEventId: null,
-      isCreatingEvent: true,
-      defaultSectionId: isSection ? (sectionId || null) : null,
-      defaultParentId: parentId || null,
-      defaultDate: defaultDate || null,
-    }));
-  };
+  const openAddEventModal = useCallback(
+    (
+      sectionId?: string | null,
+      isSection?: boolean,
+      defaultDate?: string,
+      parentId?: string | null
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        viewingEventId: null,
+        parentEventId: null,
+        isCreatingEvent: true,
+        defaultSectionId: isSection ? sectionId || null : null,
+        defaultParentId: parentId || null,
+        defaultDate: defaultDate || null,
+      }));
+    },
+    []
+  );
 
-  const openEventFullScreen = (eventId: string, parentId?: string) => {
-    setState(prev => ({
+  const openEventFullScreen = useCallback((eventId: string, parentId?: string) => {
+    setState((prev) => ({
       ...prev,
       viewingEventId: eventId,
       selectedTaskId: eventId,
@@ -59,10 +72,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
       defaultParentId: null,
       defaultDate: null,
     }));
-  };
+  }, []);
 
-  const closeEventFullScreen = () => {
-    setState(prev => ({
+  const closeEventFullScreen = useCallback(() => {
+    setState((prev) => ({
       ...prev,
       viewingEventId: null,
       parentEventId: null,
@@ -71,10 +84,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
       defaultParentId: null,
       defaultDate: null,
     }));
-  };
+  }, []);
 
-  const navigateToParentEvent = () => {
-    setState(prev => {
+  const navigateToParentEvent = useCallback(() => {
+    setState((prev) => {
       if (!prev.parentEventId) return prev;
       return {
         ...prev,
@@ -83,37 +96,44 @@ export function UIProvider({ children }: { children: ReactNode }) {
         parentEventId: null,
       };
     });
-  };
+  }, []);
 
-  const toggleSidebar = () => {
-    setState(prev => ({
+  const toggleSidebar = useCallback(() => {
+    setState((prev) => ({
       ...prev,
       isSidebarOpen: !prev.isSidebarOpen,
     }));
-  };
+  }, []);
 
-  const selectTask = (taskId: string | null) => {
-    setState(prev => ({
+  const selectTask = useCallback((taskId: string | null) => {
+    setState((prev) => ({
       ...prev,
       selectedTaskId: taskId,
     }));
-  };
+  }, []);
 
-  return (
-    <UIContext.Provider
-      value={{
-        ...state,
-        openAddEventModal,
-        openEventFullScreen,
-        closeEventFullScreen,
-        navigateToParentEvent,
-        toggleSidebar,
-        selectTask,
-      }}
-    >
-      {children}
-    </UIContext.Provider>
+  const value = useMemo<UIContextType>(
+    () => ({
+      ...state,
+      openAddEventModal,
+      openEventFullScreen,
+      closeEventFullScreen,
+      navigateToParentEvent,
+      toggleSidebar,
+      selectTask,
+    }),
+    [
+      state,
+      openAddEventModal,
+      openEventFullScreen,
+      closeEventFullScreen,
+      navigateToParentEvent,
+      toggleSidebar,
+      selectTask,
+    ]
   );
+
+  return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }
 
 export function useUI() {

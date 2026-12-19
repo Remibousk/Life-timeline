@@ -60,19 +60,34 @@ export async function updateTask(id: string, updates: Partial<Task>): Promise<Ta
 
 export async function deleteTask(id: string): Promise<boolean> {
   const tasks = await getTasks();
-  const filtered = tasks.filter(t => t.id !== id && t.parentId !== id);
-  if (filtered.length === tasks.length) return false;
-  
-  // Remove this task from other tasks' dependencies
-  let needsSave = false;
-  for (const task of filtered) {
-    if (task.dependencies.includes(id)) {
-      task.dependencies = task.dependencies.filter(d => d !== id);
-      task.updatedAt = new Date().toISOString();
-      needsSave = true;
+  if (!tasks.some(t => t.id === id)) return false;
+
+  const deletedIds = new Set<string>([id]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const task of tasks) {
+      if (task.parentId && deletedIds.has(task.parentId) && !deletedIds.has(task.id)) {
+        deletedIds.add(task.id);
+        added = true;
+      }
     }
   }
-  
+
+  const now = new Date().toISOString();
+  const filtered = tasks
+    .filter(t => !deletedIds.has(t.id))
+    .map(task => {
+      if (task.dependencies.some(depId => deletedIds.has(depId))) {
+        return {
+          ...task,
+          dependencies: task.dependencies.filter(depId => !deletedIds.has(depId)),
+          updatedAt: now,
+        };
+      }
+      return task;
+    });
+
   await saveTasks(filtered);
   return true;
 }

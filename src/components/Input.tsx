@@ -15,7 +15,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     { label, error, hint, size = 'medium', className = '', id, ...rest },
     ref,
   ) {
-    const inputId = id || React.useId();
+    const generatedId = React.useId();
+    const inputId = id ?? generatedId;
     const hasError = Boolean(error);
 
     const sizeClasses = {
