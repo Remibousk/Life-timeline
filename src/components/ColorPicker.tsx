@@ -55,19 +55,9 @@ export type EventColorId = (typeof EVENT_COLORS)[number]['id'];
 
 export const DEFAULT_EVENT_COLOR: EventColorId = 'blue';
 
-export function getEventColor(colorId: EventColorId | undefined): string {
-  const color = EVENT_COLORS.find((c) => c.id === colorId);
-  return color?.value ?? EVENT_COLORS.find((c) => c.id === DEFAULT_EVENT_COLOR)!.value;
-}
-
 export function getEventColorHex(colorId: EventColorId | undefined): string {
   const color = EVENT_COLORS.find((c) => c.id === colorId);
   return color?.hex ?? EVENT_COLORS.find((c) => c.id === DEFAULT_EVENT_COLOR)!.hex;
-}
-
-export function getEventColorName(colorId: EventColorId | undefined): string {
-  const color = EVENT_COLORS.find((c) => c.id === colorId);
-  return color?.name ?? 'Blue';
 }
 
 // Convert hex to color ID (for loading from DB)

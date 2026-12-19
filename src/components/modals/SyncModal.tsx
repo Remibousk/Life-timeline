@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useCallback } from 'react';
 import { X, Upload, Download, RefreshCw, Check, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/Button';
 import { DateInput } from '@/components/DateInput';
 import { useTimeline } from '@/contexts/TimelineContext';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import { syncApi } from '@/lib/api';
 import {
   formatDisplayDate,
@@ -41,6 +42,7 @@ function SyncModalContent({ onClose }: { onClose: (didSync?: boolean) => void })
   const [pushResults, setPushResults] = useState<SyncPushItemResult[]>([]);
   const [pullResults, setPullResults] = useState<SyncPullItemResult[]>([]);
   const didSyncRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const pushableTasks = useMemo(() => {
     return getTasks().filter(
@@ -48,9 +50,15 @@ function SyncModalContent({ onClose }: { onClose: (didSync?: boolean) => void })
     );
   }, [getTasks]);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     onClose(didSyncRef.current);
-  };
+  }, [onClose]);
+
+  useDialogA11y({
+    isOpen: true,
+    onClose: handleClose,
+    containerRef: dialogRef,
+  });
 
   const handleSelectAll = () => {
     if (selectedTaskIds.size === pushableTasks.length) {
@@ -134,7 +142,10 @@ function SyncModalContent({ onClose }: { onClose: (didSync?: boolean) => void })
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="w-full max-w-lg bg-[var(--theme-elevation-low)] rounded-xl shadow-2xl overflow-hidden">
+      <div
+        ref={dialogRef}
+        className="w-full max-w-lg bg-[var(--theme-elevation-low)] rounded-xl shadow-2xl overflow-hidden"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--theme-border-neutral-default)]">
           <h2 className="text-lg font-semibold text-[var(--theme-text-default)]">

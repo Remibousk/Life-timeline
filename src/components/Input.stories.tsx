@@ -76,7 +76,7 @@ export const WithHint: Story = {
 export const WithValue: Story = {
   args: {
     label: 'Full Name',
-    value: 'John Doe',
+    defaultValue: 'John Doe',
   },
 };
 
@@ -88,7 +88,7 @@ export const WithError: Story = {
   args: {
     label: 'Email',
     placeholder: 'you@example.com',
-    value: 'invalid-email',
+    defaultValue: 'invalid-email',
     error: 'Please enter a valid email address',
   },
 };
@@ -96,7 +96,7 @@ export const WithError: Story = {
 export const Disabled: Story = {
   args: {
     label: 'Disabled Input',
-    value: 'Cannot edit this',
+    defaultValue: 'Cannot edit this',
     disabled: true,
   },
 };
@@ -104,7 +104,7 @@ export const Disabled: Story = {
 export const DisabledWithHint: Story = {
   args: {
     label: 'Read Only Field',
-    value: 'This field is locked',
+    defaultValue: 'This field is locked',
     hint: 'Contact support to change this value',
     disabled: true,
   },
@@ -200,14 +200,14 @@ export const AllStates: Story = {
   render: () => (
     <div className="flex flex-col gap-6">
       <Input label="Default" placeholder="Default state" />
-      <Input label="With Value" value="Filled input" />
+      <Input label="With Value" defaultValue="Filled input" />
       <Input label="With Hint" placeholder="Enter text" hint="Helpful hint text" />
       <Input
         label="With Error"
-        value="Invalid value"
+        defaultValue="Invalid value"
         error="This field has an error"
       />
-      <Input label="Disabled" value="Disabled state" disabled />
+      <Input label="Disabled" defaultValue="Disabled state" disabled />
     </div>
   ),
   decorators: [

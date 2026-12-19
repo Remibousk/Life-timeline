@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -34,6 +34,9 @@ export function MarkdownEditor({
   className = "",
 }: MarkdownEditorProps) {
   const isInternalUpdate = useRef(false);
+  const [isLinkInputOpen, setIsLinkInputOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -49,8 +52,10 @@ export function MarkdownEditor({
       }),
       Link.configure({
         openOnClick: false,
+        protocols: ["http", "https", "mailto"],
         HTMLAttributes: {
           class: "text-[var(--theme-text-brand)] underline cursor-pointer",
+          rel: "noopener noreferrer nofollow",
         },
       }),
       Markdown.configure({
@@ -89,17 +94,41 @@ export function MarkdownEditor({
     }
   }, [editor, value]);
 
-  const setLink = useCallback(() => {
+  const openLinkEditor = useCallback(() => {
     if (!editor) return;
-    const previousUrl = editor.getAttributes("link").href;
-    const url = window.prompt("URL", previousUrl);
-    if (url === null) return;
-    if (url === "") {
+    const previousUrl = (editor.getAttributes("link").href as string | undefined) || "";
+    setLinkUrl(previousUrl);
+    setLinkError(null);
+    setIsLinkInputOpen((prev) => !prev);
+  }, [editor]);
+
+  const applyLink = useCallback(() => {
+    if (!editor) return;
+    const trimmed = linkUrl.trim();
+    if (!trimmed) {
       editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      setIsLinkInputOpen(false);
+      setLinkError(null);
       return;
     }
-    editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
-  }, [editor]);
+
+    const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+
+    try {
+      const parsed = new URL(candidate);
+      if (!["http:", "https:", "mailto:"].includes(parsed.protocol)) {
+        setLinkError("Only http, https, and mailto links are allowed.");
+        return;
+      }
+      editor.chain().focus().extendMarkRange("link").setLink({ href: parsed.href }).run();
+      setIsLinkInputOpen(false);
+      setLinkError(null);
+    } catch {
+      setLinkError("Please enter a valid URL.");
+    }
+  }, [editor, linkUrl]);
 
   if (!editor) {
     return null;
@@ -183,13 +212,64 @@ export function MarkdownEditor({
         </ToolbarButton>
         <div className="w-px h-4 bg-[var(--theme-border-neutral-default)] mx-1" />
         <ToolbarButton
-          onClick={setLink}
-          isActive={editor.isActive("link")}
+          onClick={openLinkEditor}
+          isActive={editor.isActive("link") || isLinkInputOpen}
           title="Link"
         >
           <LinkIcon size={14} />
         </ToolbarButton>
       </div>
+
+      {isLinkInputOpen && (
+        <div className="mb-2 flex flex-col gap-1 rounded-lg border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-default)] p-2">
+          <div className="flex items-center gap-2">
+            <input
+              type="url"
+              value={linkUrl}
+              onChange={(e) => {
+                setLinkUrl(e.target.value);
+                setLinkError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  applyLink();
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsLinkInputOpen(false);
+                  setLinkError(null);
+                }
+              }}
+              placeholder="https://example.com"
+              aria-label="Link URL"
+              autoFocus
+              className="flex-1 rounded-md border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-input-default)] px-2.5 py-1 text-xs text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:border-[var(--theme-border-brand)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={applyLink}
+              className="rounded-md bg-[var(--theme-button-brand-default)] px-2.5 py-1 text-xs font-medium text-[var(--theme-button-brand-text)] hover:bg-[var(--theme-button-brand-hover)] transition-colors"
+            >
+              Apply
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLinkInputOpen(false);
+                setLinkError(null);
+              }}
+              className="rounded-md px-2 py-1 text-xs text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+          {linkError && (
+            <p className="text-xs text-[var(--theme-text-danger)]">{linkError}</p>
+          )}
+        </div>
+      )}
 
       <EditorContent
         editor={editor}
