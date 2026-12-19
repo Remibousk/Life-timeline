@@ -29,10 +29,14 @@ export async function GET(request: NextRequest) {
         : Promise.resolve([]),
     ]);
 
+    const syncedPairs = mappings.map((m) => ({
+      taskId: m.taskId,
+      googleEventId: m.googleEventId,
+    }));
     const syncedTaskIds = mappings.map((m) => m.taskId);
     const syncedGoogleEventIds = mappings.map((m) => m.googleEventId);
 
-    return NextResponse.json({ events, syncedTaskIds, syncedGoogleEventIds });
+    return NextResponse.json({ events, syncedPairs, syncedTaskIds, syncedGoogleEventIds });
   } catch (error) {
     if (error instanceof Error) {
       if (error.message.includes('Not authenticated')) {

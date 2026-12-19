@@ -103,29 +103,41 @@ export async function DELETE(
       return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     }
 
-    // Best-effort cleanup of linked Google Calendar events and sync mappings
+    // Best-effort cleanup of linked Google Calendar events; only delete mappings whose remote delete succeeded
     if (isMongoConfigured() && deletedIds.length > 0) {
       try {
         const mappings = await getSyncMappingsByTaskIds(userId, deletedIds);
         if (mappings.length > 0) {
-          try {
-            const calendarClient = await getCalendarClient();
-            await Promise.allSettled(
-              mappings.map((m) =>
-                deleteEvent(calendarClient, m.googleEventId).catch((err) => {
-                  if (!isGoogleNotFoundError(err)) {
-                    console.error(`Failed to delete Google event ${m.googleEventId}:`, err);
-                  }
-                })
-              )
-            );
-          } catch (calErr) {
-            console.warn('Skipping Google Calendar cleanup during task delete:', calErr);
+          const calendarClient = await getCalendarClient();
+          const cleanedTaskIds: string[] = [];
+
+          await Promise.allSettled(
+            mappings.map(async (m) => {
+              try {
+                await deleteEvent(calendarClient, m.googleEventId);
+                cleanedTaskIds.push(m.taskId);
+              } catch (err) {
+                if (isGoogleNotFoundError(err)) {
+                  cleanedTaskIds.push(m.taskId);
+                } else {
+                  console.error(
+                    `Failed to delete Google event ${m.googleEventId}; retaining sync mapping:`,
+                    err
+                  );
+                }
+              }
+            })
+          );
+
+          if (cleanedTaskIds.length > 0) {
+            await deleteSyncMappingsByTaskIds(userId, cleanedTaskIds);
           }
-          await deleteSyncMappingsByTaskIds(userId, deletedIds);
         }
       } catch (syncCleanupErr) {
-        console.error('Failed to clean up sync mappings during task delete:', syncCleanupErr);
+        console.warn(
+          'Skipping Google Calendar cleanup during task delete; retaining sync mappings:',
+          syncCleanupErr
+        );
       }
     }
 

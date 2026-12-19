@@ -55,7 +55,7 @@ export function CalendarView() {
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [googleEvents, setGoogleEvents] = useState<CalendarEvent[]>([]);
   const [syncedTaskIds, setSyncedTaskIds] = useState<Set<string>>(() => new Set());
-  const [syncedGoogleEventIds, setSyncedGoogleEventIds] = useState<Set<string>>(() => new Set());
+  const [syncedPairs, setSyncedPairs] = useState<{ taskId: string; googleEventId: string }[]>([]);
   const [fetchNonce, setFetchNonce] = useState(0);
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
@@ -111,7 +111,7 @@ export function CalendarView() {
         const data = await response.json();
         setGoogleEvents(data.events || []);
         setSyncedTaskIds(new Set(data.syncedTaskIds || []));
-        setSyncedGoogleEventIds(new Set(data.syncedGoogleEventIds || []));
+        setSyncedPairs(Array.isArray(data.syncedPairs) ? data.syncedPairs : []);
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return;
         console.error('Failed to fetch Google Calendar events:', error);
@@ -132,6 +132,8 @@ export function CalendarView() {
     const tasks = getRootTasks();
     const items: CalendarItem[] = [];
 
+    const renderedTaskIds = new Set<string>();
+
     tasks.forEach((task) => {
       if (!task.startDate && !task.targetDate) return;
       if (task.completed) return;
@@ -140,6 +142,7 @@ export function CalendarView() {
       const end = parseLocalDate(task.targetDate ?? task.startDate);
       if (!start || !end) return;
 
+      renderedTaskIds.add(task.id);
       const isSynced = syncedTaskIds.has(task.id);
 
       items.push({
@@ -154,9 +157,15 @@ export function CalendarView() {
       });
     });
 
+    // Only suppress Google events whose mapped task is actually rendered on this calendar
+    const hiddenGoogleEventIds = new Set(
+      syncedPairs
+        .filter((pair) => renderedTaskIds.has(pair.taskId))
+        .map((pair) => pair.googleEventId)
+    );
+
     googleEvents.forEach((event) => {
-      // Deduplicate events already linked to a local synced task
-      if (syncedGoogleEventIds.has(event.id)) return;
+      if (hiddenGoogleEventIds.has(event.id)) return;
 
       const isAllDay = Boolean(event.start.date && !event.start.dateTime);
       let start: Date;
@@ -189,7 +198,7 @@ export function CalendarView() {
     });
 
     return items;
-  }, [getRootTasks, googleEvents, syncedTaskIds, syncedGoogleEventIds]);
+  }, [getRootTasks, googleEvents, syncedTaskIds, syncedPairs]);
 
   const getItemsForDay = useCallback((day: Date): CalendarItem[] => {
     return calendarItems.filter(item => {

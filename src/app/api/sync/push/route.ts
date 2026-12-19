@@ -15,7 +15,7 @@ import {
 import { getTasks } from '@/lib/storage';
 import { syncPushSchema } from '@/lib/schemas';
 import { requireAuth, parseJsonBody, handleApiError } from '@/lib/api-auth';
-import { toDateKey, inclusiveToExclusiveEndDate } from '@/lib/dates';
+import { toDateKey, inclusiveToExclusiveEndDate, hasTimeComponent } from '@/lib/dates';
 import type { SyncPushItemResult, SyncPushResponse } from '@/types/calendar';
 
 const PUSH_CONCURRENCY = 5;
@@ -113,14 +113,25 @@ export async function POST(request: NextRequest) {
             return { taskId, success: false, status: 'failed', error: 'Task has no dates' };
           }
 
+          const isTimedTask =
+            hasTimeComponent(task.startDate) &&
+            (!task.targetDate || hasTimeComponent(task.targetDate));
+
           const safeEndKey = endKey < startKey ? startKey : endKey;
-          const eventData = {
-            summary: task.title,
-            description: task.description || undefined,
-            start: { date: startKey },
-            // Google Calendar all-day end.date is exclusive
-            end: { date: inclusiveToExclusiveEndDate(safeEndKey) },
-          };
+          const eventData = isTimedTask
+            ? {
+                summary: task.title,
+                description: task.description || undefined,
+                start: { dateTime: task.startDate! },
+                end: { dateTime: task.targetDate || task.startDate! },
+              }
+            : {
+                summary: task.title,
+                description: task.description || undefined,
+                start: { date: startKey },
+                // Google Calendar all-day end.date is exclusive
+                end: { date: inclusiveToExclusiveEndDate(safeEndKey) },
+              };
 
           if (existingMapping) {
             try {

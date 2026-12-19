@@ -96,6 +96,72 @@ function getUserSectionsFile(userId: string): string {
   return path.join(getUserDataDir(userId), 'sections.json');
 }
 
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * One-time automatic migration for local flat-file storage:
+ * Adopts legacy global `data/tasks.json` and `data/sections.json` into the first eligible user's
+ * scoped directory and writes a marker file so subsequent accounts start with empty workspaces.
+ */
+async function maybeAdoptLegacyFiles(userId: string): Promise<void> {
+  const allowedUserId = process.env.LEGACY_MIGRATION_USER_ID?.trim();
+  if (allowedUserId && allowedUserId !== userId) return;
+
+  const baseDir = getBaseDataDir();
+  const markerPath = path.join(baseDir, '.legacy-migrated');
+  if (await fileExists(markerPath)) return;
+
+  await withLock(`legacy-migration:${baseDir}`, async () => {
+    if (await fileExists(markerPath)) return;
+
+    const legacyTasksPath = path.join(baseDir, 'tasks.json');
+    const legacySectionsPath = path.join(baseDir, 'sections.json');
+    const hasLegacyTasks = await fileExists(legacyTasksPath);
+    const hasLegacySections = await fileExists(legacySectionsPath);
+    if (!hasLegacyTasks && !hasLegacySections) return;
+
+    const userTasksPath = getUserTasksFile(userId);
+    const userSectionsPath = getUserSectionsFile(userId);
+
+    if (hasLegacyTasks && !(await fileExists(userTasksPath))) {
+      const legacyTasks = await readJsonArray<Task>(legacyTasksPath);
+      if (legacyTasks.length > 0) {
+        await writeJsonAtomic(userTasksPath, legacyTasks);
+      }
+    }
+
+    if (hasLegacySections && !(await fileExists(userSectionsPath))) {
+      const legacySections = await readJsonArray<Section>(legacySectionsPath);
+      if (legacySections.length > 0) {
+        await writeJsonAtomic(userSectionsPath, legacySections);
+      }
+    }
+
+    await fs.mkdir(baseDir, { recursive: true });
+    const markerTmp = `${markerPath}.${process.pid}.${randomUUID()}.tmp`;
+    await fs.writeFile(
+      markerTmp,
+      JSON.stringify(
+        {
+          migratedAt: new Date().toISOString(),
+          userHash: createHash('sha256').update(userId).digest('hex').slice(0, 32),
+        },
+        null,
+        2
+      ),
+      'utf-8'
+    );
+    await fs.rename(markerTmp, markerPath);
+  });
+}
+
 // ============ Graph & Cascade Helpers ============
 
 function collectDescendantIds(tasks: Task[], rootId: string): string[] {
@@ -176,6 +242,7 @@ export async function getTasks(userId: string): Promise<Task[]> {
     return docs.map(stripTaskMeta);
   }
 
+  await maybeAdoptLegacyFiles(userId);
   return withLock(`tasks:${userId}`, () => readJsonArray<Task>(getUserTasksFile(userId)));
 }
 
@@ -224,12 +291,33 @@ export async function createTasksBulk(userId: string, newTasks: Task[]): Promise
     return newTasks;
   }
 
+  await maybeAdoptLegacyFiles(userId);
   return withLock(`tasks:${userId}`, async () => {
     const file = getUserTasksFile(userId);
     const tasks = await readJsonArray<Task>(file);
     tasks.push(...newTasks);
     await writeJsonAtomic(file, tasks);
     return newTasks;
+  });
+}
+
+export async function deleteTasksBulk(userId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    await db.collection<TaskDoc>(COLLECTIONS.TASKS).deleteMany({ userId, id: { $in: ids } });
+    return;
+  }
+
+  await withLock(`tasks:${userId}`, async () => {
+    const file = getUserTasksFile(userId);
+    const idSet = new Set(ids);
+    const tasks = await readJsonArray<Task>(file);
+    const remaining = tasks.filter((t) => !idSet.has(t.id));
+    if (remaining.length !== tasks.length) {
+      await writeJsonAtomic(file, remaining);
+    }
   });
 }
 
@@ -341,6 +429,7 @@ export async function getSections(userId: string): Promise<Section[]> {
     return docs.map(stripSectionMeta);
   }
 
+  await maybeAdoptLegacyFiles(userId);
   return withLock(`sections:${userId}`, () => readJsonArray<Section>(getUserSectionsFile(userId)));
 }
 

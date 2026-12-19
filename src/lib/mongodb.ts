@@ -8,7 +8,7 @@ export const COLLECTIONS = {
 
 const globalWithMongo = globalThis as typeof globalThis & {
   _mongoClientPromise?: Promise<MongoClient> | null;
-  _mongoIndexesEnsured?: boolean;
+  _mongoIndexesPromise?: Promise<void> | null;
 };
 
 export function isMongoConfigured(): boolean {
@@ -38,23 +38,62 @@ async function getClient(): Promise<MongoClient> {
   return globalWithMongo._mongoClientPromise;
 }
 
+async function deduplicateCalendarSync(db: Db): Promise<void> {
+  const collection = db.collection(COLLECTIONS.CALENDAR_SYNC);
+  const duplicates = await collection
+    .aggregate<{ _id: { clerkUserId: string; taskId: string }; ids: unknown[] }>([
+      { $sort: { lastSynced: -1 } },
+      {
+        $group: {
+          _id: { clerkUserId: '$clerkUserId', taskId: '$taskId' },
+          ids: { $push: '$_id' },
+          count: { $sum: 1 },
+        },
+      },
+      { $match: { count: { $gt: 1 } } },
+    ])
+    .toArray();
+
+  for (const dup of duplicates) {
+    const staleIds = dup.ids.slice(1);
+    if (staleIds.length > 0) {
+      await collection.deleteMany({ _id: { $in: staleIds as never[] } });
+    }
+  }
+}
+
 async function ensureIndexes(db: Db): Promise<void> {
-  if (globalWithMongo._mongoIndexesEnsured) return;
+  if (!globalWithMongo._mongoIndexesPromise) {
+    globalWithMongo._mongoIndexesPromise = (async () => {
+      try {
+        await deduplicateCalendarSync(db);
+      } catch (err) {
+        console.warn('[mongodb] Skipping calendarSync deduplication:', err);
+      }
 
-  await Promise.all([
-    db.collection(COLLECTIONS.TASKS).createIndex({ userId: 1, id: 1 }, { unique: true }),
-    db.collection(COLLECTIONS.TASKS).createIndex({ userId: 1, parentId: 1 }),
-    db.collection(COLLECTIONS.TASKS).createIndex({ userId: 1, sectionId: 1 }),
-    db.collection(COLLECTIONS.SECTIONS).createIndex({ userId: 1, id: 1 }, { unique: true }),
-    db
-      .collection(COLLECTIONS.CALENDAR_SYNC)
-      .createIndex({ clerkUserId: 1, taskId: 1 }, { unique: true }),
-    db
-      .collection(COLLECTIONS.CALENDAR_SYNC)
-      .createIndex({ clerkUserId: 1, googleEventId: 1 }),
-  ]);
+      const indexOps = [
+        db.collection(COLLECTIONS.TASKS).createIndex({ userId: 1, id: 1 }, { unique: true }),
+        db.collection(COLLECTIONS.TASKS).createIndex({ userId: 1, parentId: 1 }),
+        db.collection(COLLECTIONS.TASKS).createIndex({ userId: 1, sectionId: 1 }),
+        db.collection(COLLECTIONS.SECTIONS).createIndex({ userId: 1, id: 1 }, { unique: true }),
+        db
+          .collection(COLLECTIONS.CALENDAR_SYNC)
+          .createIndex({ clerkUserId: 1, taskId: 1 }, { unique: true }),
+        db
+          .collection(COLLECTIONS.CALENDAR_SYNC)
+          .createIndex({ clerkUserId: 1, googleEventId: 1 }),
+      ];
 
-  globalWithMongo._mongoIndexesEnsured = true;
+      const settled = await Promise.allSettled(indexOps);
+      for (const result of settled) {
+        if (result.status === 'rejected') {
+          console.error('[mongodb] Non-fatal index creation failure:', result.reason);
+        }
+      }
+    })();
+  }
+
+  await globalWithMongo._mongoIndexesPromise;
 }
 
 export async function getDatabase(): Promise<Db> {

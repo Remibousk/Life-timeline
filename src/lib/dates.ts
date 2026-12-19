@@ -154,19 +154,31 @@ export function isDateOverdue(
 }
 
 /**
- * Converts a "YYYY-MM-DD" key to an ISO start-of-day UTC timestamp for API range queries.
+ * Returns true if the stored date string carries an explicit time-of-day component
+ * (e.g. a timed Google Calendar ISO dateTime, as opposed to YYYY-MM-DD or legacy UTC-midnight placeholders).
  */
-export function dateKeyToStartOfDayIso(dateKey: string): string | null {
-  const key = toDateKey(dateKey);
-  if (!key) return null;
-  return `${key}T00:00:00.000Z`;
+export function hasTimeComponent(input: string | null | undefined): boolean {
+  if (!input || !input.includes('T')) return false;
+  if (input.endsWith('T00:00:00.000Z') || input.endsWith('T00:00:00Z')) return false;
+  return !Number.isNaN(Date.parse(input));
 }
 
 /**
- * Converts a "YYYY-MM-DD" key to an inclusive end-of-day UTC timestamp for API range queries.
+ * Converts a "YYYY-MM-DD" key to an ISO start-of-day timestamp anchored to local midnight.
+ */
+export function dateKeyToStartOfDayIso(dateKey: string): string | null {
+  const local = parseLocalDate(dateKey);
+  if (!local) return null;
+  local.setHours(0, 0, 0, 0);
+  return local.toISOString();
+}
+
+/**
+ * Converts a "YYYY-MM-DD" key to an inclusive end-of-day ISO timestamp anchored to local 23:59:59.999.
  */
 export function dateKeyToEndOfDayIso(dateKey: string): string | null {
-  const key = toDateKey(dateKey);
-  if (!key) return null;
-  return `${key}T23:59:59.999Z`;
+  const local = parseLocalDate(dateKey);
+  if (!local) return null;
+  local.setHours(23, 59, 59, 999);
+  return local.toISOString();
 }

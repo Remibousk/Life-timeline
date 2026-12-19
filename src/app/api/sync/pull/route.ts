@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCalendarClient, listEvents } from '@/lib/google-calendar';
 import { createSyncMappingsBulk, getSyncMappings, CalendarSyncDoc } from '@/lib/sync';
-import { createTasksBulk, getTasks } from '@/lib/storage';
+import { createTasksBulk, deleteTasksBulk, getTasks } from '@/lib/storage';
 import { syncPullSchema } from '@/lib/schemas';
 import { requireAuth, parseJsonBody, handleApiError } from '@/lib/api-auth';
 import { toDateKey, exclusiveToInclusiveEndDate } from '@/lib/dates';
@@ -63,13 +63,23 @@ export async function POST(request: NextRequest) {
             : rawEndKey
         : startKey;
 
+      // Preserve ISO dateTime for timed events so round-trip push keeps the original time
+      const storedStartDate =
+        !isAllDay && event.start.dateTime ? event.start.dateTime : startKey;
+      const storedTargetDate =
+        !isAllDay && event.end.dateTime
+          ? event.end.dateTime
+          : !isAllDay && event.start.dateTime
+            ? event.start.dateTime
+            : targetKey;
+
       const taskId = uuidv4();
       const newTask: Task = {
         id: taskId,
         title: (event.summary || 'Untitled').slice(0, 200),
         description: (event.description || '').slice(0, 50_000),
-        startDate: startKey,
-        targetDate: targetKey,
+        startDate: storedStartDate,
+        targetDate: storedTargetDate,
         completed: false,
         dependencies: [],
         tags: ['imported-from-google'],
@@ -99,7 +109,18 @@ export async function POST(request: NextRequest) {
 
     if (tasksToCreate.length > 0) {
       await createTasksBulk(userId, tasksToCreate);
-      await createSyncMappingsBulk(mappingsToCreate);
+      try {
+        await createSyncMappingsBulk(mappingsToCreate);
+      } catch (mappingErr) {
+        // Roll back newly created tasks so retrying pull won't create duplicates
+        await deleteTasksBulk(
+          userId,
+          tasksToCreate.map((t) => t.id)
+        ).catch((rollbackErr) => {
+          console.error('Failed to roll back pulled tasks after mapping insert error:', rollbackErr);
+        });
+        throw mappingErr;
+      }
     }
 
     const newTasksCount = tasksToCreate.length;
