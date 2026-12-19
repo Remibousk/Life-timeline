@@ -50,7 +50,7 @@ export function MarkdownEditor({
       Link.configure({
         openOnClick: false,
         HTMLAttributes: {
-          class: "text-[var(--theme-text-accent)] underline cursor-pointer",
+          class: "text-[var(--theme-text-brand)] underline cursor-pointer",
         },
       }),
       Markdown.configure({
@@ -274,7 +274,7 @@ export function MarkdownEditor({
           pointer-events: none;
         }
         .markdown-editor .tiptap a {
-          color: var(--theme-text-accent);
+          color: var(--theme-text-brand);
           text-decoration: underline;
           cursor: pointer;
         }

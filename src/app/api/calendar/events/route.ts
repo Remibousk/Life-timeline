@@ -1,32 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCalendarClient, listEvents } from '@/lib/google-calendar';
+import { calendarEventsQuerySchema } from '@/lib/schemas';
+import { requireAuth, handleApiError } from '@/lib/api-auth';
 
 export async function GET(request: NextRequest) {
   try {
-    const searchParams = request.nextUrl.searchParams;
-    const timeMin = searchParams.get('timeMin');
-    const timeMax = searchParams.get('timeMax');
+    const authResult = await requireAuth();
+    if (authResult.response) return authResult.response;
 
-    if (!timeMin || !timeMax) {
-      return NextResponse.json(
-        { error: 'timeMin and timeMax query parameters are required' },
-        { status: 400 }
-      );
-    }
+    const searchParams = request.nextUrl.searchParams;
+    const { timeMin, timeMax } = calendarEventsQuerySchema.parse({
+      timeMin: searchParams.get('timeMin'),
+      timeMax: searchParams.get('timeMax'),
+    });
 
     const calendarClient = await getCalendarClient();
     const events = await listEvents(calendarClient, timeMin, timeMax);
 
     return NextResponse.json({ events });
   } catch (error) {
-    console.error('Failed to fetch calendar events:', error);
-    
     if (error instanceof Error) {
       if (error.message.includes('Not authenticated')) {
-        return NextResponse.json(
-          { error: 'Not authenticated' },
-          { status: 401 }
-        );
+        return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
       }
       if (error.message.includes('No Google access token')) {
         return NextResponse.json(
@@ -36,9 +31,6 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    return NextResponse.json(
-      { error: 'Failed to fetch calendar events' },
-      { status: 500 }
-    );
+    return handleApiError(error, 'Failed to fetch calendar events');
   }
 }

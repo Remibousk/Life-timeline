@@ -1,208 +1,376 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, FormEvent } from "react";
-import { ListChecks, AlertCircle, Trash2, MoreVertical, X, CheckCircle2, RotateCcw, ChevronRight, Plus } from "lucide-react";
+import { useState, useRef, useEffect, useCallback, useMemo, FormEvent } from "react";
+import {
+  ListChecks,
+  AlertCircle,
+  Trash2,
+  MoreVertical,
+  X,
+  CheckCircle2,
+  RotateCcw,
+  ChevronRight,
+  Plus,
+} from "lucide-react";
 import { useUI } from "@/contexts/UIContext";
 import { useTimeline } from "@/contexts/TimelineContext";
 import { Button } from "@/components/Button";
 import { DatePicker } from "@/components/DatePicker";
 import { DateInput } from "@/components/DateInput";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
-import { ColorPicker, EventColorId, DEFAULT_EVENT_COLOR, hexToColorId, colorIdToHex } from "@/components/ColorPicker";
-import { tasksApi, syncApi, ApiError } from "@/lib/api";
+import {
+  ColorPicker,
+  EventColorId,
+  DEFAULT_EVENT_COLOR,
+  hexToColorId,
+  colorIdToHex,
+} from "@/components/ColorPicker";
+import { syncApi, ApiError } from "@/lib/api";
+import { TaskUpdate } from "@/lib/schemas";
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { Task } from "@/types/goals";
 
 function GoogleCalendarIcon({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M18 4H17V2H15V4H9V2H7V4H6C4.9 4 4 4.9 4 6V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V6C20 4.9 19.1 4 18 4ZM18 20H6V9H18V20ZM18 7H6V6H18V7Z" fill="currentColor"/>
-      <path d="M8 11H10V13H8V11Z" fill="#4285F4"/>
-      <path d="M11 11H13V13H11V11Z" fill="#EA4335"/>
-      <path d="M14 11H16V13H14V11Z" fill="#FBBC05"/>
-      <path d="M8 14H10V16H8V14Z" fill="#34A853"/>
-      <path d="M11 14H13V16H11V14Z" fill="#4285F4"/>
-      <path d="M14 14H16V16H14V14Z" fill="#EA4335"/>
+      <path d="M18 4H17V2H15V4H9V2H7V4H6C4.9 4 4 4.9 4 6V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V6C20 4.9 19.1 4 18 4ZM18 20H6V9H18V20ZM18 7H6V6H18V7Z" fill="currentColor" />
+      <path d="M8 11H10V13H8V11Z" fill="#4285F4" />
+      <path d="M11 11H13V13H11V11Z" fill="#EA4335" />
+      <path d="M14 11H16V13H14V11Z" fill="#FBBC05" />
+      <path d="M8 14H10V16H8V14Z" fill="#34A853" />
+      <path d="M11 14H13V16H11V14Z" fill="#4285F4" />
+      <path d="M14 14H16V16H14V14Z" fill="#EA4335" />
     </svg>
   );
 }
 
+function toIsoDateOrNull(dateStr: string): string | null {
+  if (!dateStr) return null;
+  const parsed = new Date(`${dateStr}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
+function wouldCreateDependencyCycle(
+  tasks: Task[],
+  taskId: string,
+  candidateDepId: string
+): boolean {
+  if (taskId === candidateDepId) return true;
+  const taskById = new Map(tasks.map((t) => [t.id, t]));
+  const visited = new Set<string>();
+  const stack = [candidateDepId];
+
+  while (stack.length > 0) {
+    const currentId = stack.pop()!;
+    if (currentId === taskId) return true;
+    if (visited.has(currentId)) continue;
+    visited.add(currentId);
+
+    const current = taskById.get(currentId);
+    if (!current) continue;
+    for (const depId of current.dependencies) {
+      if (!visited.has(depId)) {
+        stack.push(depId);
+      }
+    }
+  }
+  return false;
+}
+
 export function EventFullScreen() {
-  const { viewingEventId, parentEventId, isCreatingEvent, defaultDate, defaultParentId, closeEventFullScreen, openEventFullScreen, navigateToParentEvent } = useUI();
-  const { tasks, getTaskById, getChildTasks, getRootTasks, refreshData } = useTimeline();
-  
+  const {
+    viewingEventId,
+    isCreatingEvent,
+    defaultDate,
+    defaultParentId,
+    defaultSectionId,
+    closeEventFullScreen,
+    openEventFullScreen,
+  } = useUI();
+  const { getTaskById } = useTimeline();
+
   const isCreateMode = isCreatingEvent && !viewingEventId;
-  
-  const event = viewingEventId ? getTaskById(viewingEventId) : null;
-  
+  const event = viewingEventId ? getTaskById(viewingEventId) ?? null : null;
+
+  if (!isCreateMode && (!viewingEventId || !event)) {
+    return null;
+  }
+
+  const modalKey = isCreateMode
+    ? `create:${defaultSectionId ?? ""}:${defaultParentId ?? ""}:${defaultDate ?? ""}`
+    : `edit:${viewingEventId}`;
+
+  return (
+    <EventFullScreenContent
+      key={modalKey}
+      isCreateMode={isCreateMode}
+      viewingEventId={viewingEventId}
+      event={event}
+      defaultDate={defaultDate}
+      defaultParentId={defaultParentId}
+      defaultSectionId={defaultSectionId}
+      closeEventFullScreen={closeEventFullScreen}
+      openEventFullScreen={openEventFullScreen}
+    />
+  );
+}
+
+interface EventFullScreenContentProps {
+  isCreateMode: boolean;
+  viewingEventId: string | null;
+  event: Task | null;
+  defaultDate: string | null;
+  defaultParentId: string | null;
+  defaultSectionId: string | null;
+  closeEventFullScreen: () => void;
+  openEventFullScreen: (eventId: string, parentId?: string) => void;
+}
+
+function EventFullScreenContent({
+  isCreateMode,
+  viewingEventId,
+  event,
+  defaultDate,
+  defaultParentId,
+  defaultSectionId,
+  closeEventFullScreen,
+  openEventFullScreen,
+}: EventFullScreenContentProps) {
+  const {
+    tasks,
+    getTaskById,
+    getChildTasks,
+    getRootTasks,
+    createTask,
+    updateTask,
+    deleteTask,
+    toggleTaskComplete,
+  } = useTimeline();
+
   const isMilestone = event ? !!event.parentId : false;
   const isGoal = !isMilestone;
-  
+  const isEditMode = !isCreateMode;
+
   const parentTask = event?.parentId ? getTaskById(event.parentId) : null;
-  
-  const childTasks = viewingEventId && isGoal
-    ? getChildTasks(viewingEventId)
-    : [];
-  
+  const childTasks = viewingEventId && isGoal ? getChildTasks(viewingEventId) : [];
+
+  const initialDefaultDateStr = defaultDate ? defaultDate.slice(0, 10) : "";
+
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
-  
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [startDate, setStartDate] = useState<string>("");
-  const [targetDate, setTargetDate] = useState<string>("");
-  const [dependencyId, setDependencyId] = useState<string>("");
-  const [hasEndDate, setHasEndDate] = useState(true);
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isDirtyRef = useRef(false);
+
+  const [title, setTitle] = useState(() => (event ? event.title : ""));
+  const [description, setDescription] = useState(() => (event ? event.description || "" : ""));
+  const [startDate, setStartDate] = useState<string>(() => {
+    if (event) return isGoal && event.startDate ? event.startDate.slice(0, 10) : "";
+    return initialDefaultDateStr;
+  });
+  const [targetDate, setTargetDate] = useState<string>(() => {
+    if (event) return event.targetDate ? event.targetDate.slice(0, 10) : "";
+    return initialDefaultDateStr;
+  });
+  const [dependencyId, setDependencyId] = useState<string>(() =>
+    event && isGoal ? event.dependencies?.[0] || "" : ""
+  );
+  const [extraDependencies] = useState<string[]>(() =>
+    event && isGoal && event.dependencies.length > 1 ? event.dependencies.slice(1) : []
+  );
+  const [hasEndDate, setHasEndDate] = useState<boolean>(() => {
+    if (!event) return true;
+    if (!isGoal) return false;
+    return event.startDate && event.targetDate
+      ? event.startDate.slice(0, 10) !== event.targetDate.slice(0, 10)
+      : Boolean(event.targetDate);
+  });
+  const [syncToGoogle, setSyncToGoogle] = useState<boolean>(() =>
+    event && isGoal ? Boolean(event.googleCalendarSync) : false
+  );
+  const [eventColor, setEventColor] = useState<EventColorId>(() =>
+    event && isGoal ? hexToColorId(event.color) : DEFAULT_EVENT_COLOR
+  );
+
   const [showDependencyPicker, setShowDependencyPicker] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [hasInitialized, setHasInitialized] = useState(false);
-  const [syncToGoogle, setSyncToGoogle] = useState(false);
   const [isSyncingToGoogle, setIsSyncingToGoogle] = useState(false);
-  const [eventColor, setEventColor] = useState<EventColorId>(DEFAULT_EVENT_COLOR);
-  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const [showMilestoneForm, setShowMilestoneForm] = useState(false);
   const [newMilestoneTitle, setNewMilestoneTitle] = useState("");
   const [newMilestoneDate, setNewMilestoneDate] = useState("");
   const [isCreatingMilestone, setIsCreatingMilestone] = useState(false);
 
-  useEffect(() => {
-    if (isCreateMode && !hasInitialized) {
-      setTitle("");
-      setDescription("");
-      if (defaultDate) {
-        const dateStr = defaultDate.split('T')[0];
-        setStartDate(dateStr);
-        setTargetDate(dateStr);
-      } else {
-        setStartDate("");
-        setTargetDate("");
-      }
-      setDependencyId("");
-      setHasEndDate(true);
-      setSyncToGoogle(false);
-      setEventColor(DEFAULT_EVENT_COLOR);
-      setShowDependencyPicker(false);
-      setShowMilestoneForm(false);
-      setNewMilestoneTitle("");
-      setNewMilestoneDate("");
-      setError(null);
-      setShowDeleteConfirm(false);
-      setHasInitialized(true);
-      setTimeout(() => titleRef.current?.focus(), 100);
-    }
-  }, [isCreateMode, defaultDate, hasInitialized]);
+  // Keep latest draft in a ref so saveChanges never re-creates when `event` updates
+  const draftRef = useRef({
+    title,
+    description,
+    startDate,
+    targetDate,
+    hasEndDate,
+    dependencyId,
+    extraDependencies,
+    syncToGoogle,
+    eventColor,
+    tags: event?.tags ?? [],
+  });
 
   useEffect(() => {
-    if (event && !hasInitialized) {
-      setTitle(event.title);
-      setDescription(event.description || "");
-      
-      if (isGoal) {
-        setStartDate(event.startDate ? event.startDate.split('T')[0] : "");
-        setTargetDate(event.targetDate ? event.targetDate.split('T')[0] : "");
-        setDependencyId(event.dependencies?.[0] || "");
-        setSyncToGoogle(event.googleCalendarSync || false);
-        setEventColor(hexToColorId(event.color));
-        setHasEndDate(event.startDate && event.targetDate
-          ? event.startDate.split('T')[0] !== event.targetDate.split('T')[0]
-          : true);
-      } else {
-        setTargetDate(event.targetDate ? event.targetDate.split('T')[0] : "");
-      }
-      
-      setShowDependencyPicker(false);
-      setShowMilestoneForm(false);
-      setNewMilestoneTitle("");
-      setNewMilestoneDate("");
-      setError(null);
-      setShowDeleteConfirm(false);
-      setHasInitialized(true);
-    }
-  }, [event, isGoal, hasInitialized]);
+    draftRef.current = {
+      title,
+      description,
+      startDate,
+      targetDate,
+      hasEndDate,
+      dependencyId,
+      extraDependencies,
+      syncToGoogle,
+      eventColor,
+      tags: event?.tags ?? [],
+    };
+  }, [
+    title,
+    description,
+    startDate,
+    targetDate,
+    hasEndDate,
+    dependencyId,
+    extraDependencies,
+    syncToGoogle,
+    eventColor,
+    event?.tags,
+  ]);
 
+  // Focus title input on create
   useEffect(() => {
-    setHasInitialized(false);
-  }, [viewingEventId, isCreatingEvent]);
+    if (isCreateMode) {
+      const timer = setTimeout(() => titleRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
+    }
+  }, [isCreateMode]);
 
   const saveChanges = useCallback(async () => {
-    if (!viewingEventId || !event || !title.trim()) return;
+    if (!viewingEventId || isCreateMode) return;
+    const draft = draftRef.current;
+    const trimmedTitle = draft.title.trim();
+    if (!trimmedTitle) return;
 
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+
+    isDirtyRef.current = false;
     setError(null);
     setIsSaving(true);
 
     try {
       if (isGoal) {
-        const payload: Record<string, unknown> = {
-          title: title.trim(),
-          description: description.trim(),
-          startDate: startDate ? new Date(startDate).toISOString() : event.startDate,
-          targetDate: targetDate ? new Date(targetDate).toISOString() : event.targetDate,
-          dependencies: dependencyId ? [dependencyId] : [],
-          tags: event.tags || [],
-          googleCalendarSync: syncToGoogle,
-          color: colorIdToHex(eventColor),
+        const nextDependencies = draft.dependencyId
+          ? [draft.dependencyId, ...draft.extraDependencies.filter((d) => d !== draft.dependencyId)]
+          : [...draft.extraDependencies];
+
+        const payload: TaskUpdate = {
+          title: trimmedTitle,
+          description: draft.description.trim(),
+          startDate: toIsoDateOrNull(draft.startDate),
+          targetDate: draft.hasEndDate ? toIsoDateOrNull(draft.targetDate) : null,
+          dependencies: nextDependencies,
+          tags: draft.tags,
+          googleCalendarSync: draft.syncToGoogle,
+          color: colorIdToHex(draft.eventColor),
         };
-        await tasksApi.update(viewingEventId, payload);
-        
-        if (syncToGoogle) {
+        await updateTask(viewingEventId, payload);
+
+        if (draft.syncToGoogle) {
           setIsSyncingToGoogle(true);
           try {
             await syncApi.pushToGoogle([viewingEventId]);
           } catch (syncErr) {
-            console.error('Failed to sync to Google Calendar:', syncErr);
+            console.error("Failed to sync to Google Calendar:", syncErr);
           } finally {
             setIsSyncingToGoogle(false);
           }
         }
       } else {
-        const payload: Record<string, unknown> = {
-          title: title.trim(),
-          description: description.trim(),
-          targetDate: targetDate ? new Date(targetDate).toISOString() : event.targetDate,
+        const payload: TaskUpdate = {
+          title: trimmedTitle,
+          description: draft.description.trim(),
+          targetDate: toIsoDateOrNull(draft.targetDate),
         };
-        await tasksApi.update(viewingEventId, payload);
+        await updateTask(viewingEventId, payload);
       }
-      await refreshData();
     } catch (err) {
+      isDirtyRef.current = true;
       if (err instanceof ApiError) {
         setError(err.message);
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError('Failed to save changes.');
+        setError("Failed to save changes.");
       }
-      console.error('Error saving event:', err);
+      console.error("Error saving event:", err);
     } finally {
       setIsSaving(false);
     }
-  }, [viewingEventId, event, title, description, startDate, targetDate, dependencyId, syncToGoogle, eventColor, isGoal, refreshData]);
+  }, [viewingEventId, isCreateMode, isGoal, updateTask]);
 
+  const updateDraft = useCallback(
+    (patch: Partial<typeof draftRef.current>) => {
+      draftRef.current = { ...draftRef.current, ...patch };
+    },
+    []
+  );
+
+  const scheduleAutoSave = useCallback(
+    (patch?: Partial<typeof draftRef.current>) => {
+      if (patch) updateDraft(patch);
+      if (isCreateMode) return;
+      isDirtyRef.current = true;
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+      }
+      saveTimeoutRef.current = setTimeout(() => {
+        saveChanges();
+      }, 800);
+    },
+    [isCreateMode, saveChanges, updateDraft]
+  );
+
+  // Clear pending debounce timer on unmount
   useEffect(() => {
-    if (!hasInitialized || isCreateMode) return;
-
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-
-    saveTimeoutRef.current = setTimeout(() => {
-      saveChanges();
-    }, 800);
-
     return () => {
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
       }
     };
-  }, [title, description, startDate, targetDate, dependencyId, syncToGoogle, eventColor, hasInitialized, isCreateMode, saveChanges]);
+  }, []);
+
+  const handleClose = useCallback(async () => {
+    if (isEditMode && isDirtyRef.current) {
+      await saveChanges();
+    }
+    closeEventFullScreen();
+  }, [isEditMode, saveChanges, closeEventFullScreen]);
+
+  // Escape key closes modal (unless confirm dialog is active)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !showDeleteConfirm) {
+        handleClose();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [handleClose, showDeleteConfirm]);
 
   useEffect(() => {
     if (titleRef.current) {
-      titleRef.current.style.height = 'auto';
+      titleRef.current.style.height = "auto";
       titleRef.current.style.height = `${titleRef.current.scrollHeight}px`;
     }
   }, [title]);
@@ -214,53 +382,58 @@ export function EventFullScreen() {
       }
     };
     if (showMoreMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener("mousedown", handleClickOutside);
     }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showMoreMenu]);
 
   const handleCreate = async (e: React.MouseEvent | FormEvent) => {
     e.preventDefault();
-    
+
     if (!title.trim()) {
       setError("Please enter an event name");
       return;
     }
-    
+
     setError(null);
     setIsSaving(true);
-    
+
     const now = new Date();
     const defaultStart = now.toISOString();
     const defaultTarget = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString();
-    
-    const payload: Record<string, unknown> = {
-      title: title.trim(),
-      description: description.trim(),
-      startDate: startDate ? new Date(startDate).toISOString() : defaultStart,
-      targetDate: targetDate ? new Date(targetDate).toISOString() : defaultTarget,
-      dependencies: dependencyId ? [dependencyId] : [],
-      tags: [],
-      googleCalendarSync: syncToGoogle,
-      color: colorIdToHex(eventColor),
-      parentId: defaultParentId || null,
-    };
-    
+
+    const resolvedStart = startDate ? toIsoDateOrNull(startDate) : defaultStart;
+    const resolvedTarget = hasEndDate
+      ? targetDate
+        ? toIsoDateOrNull(targetDate)
+        : defaultTarget
+      : null;
+
     try {
-      const savedTask = await tasksApi.create(payload as any);
-      
+      const savedTask = await createTask({
+        title: title.trim(),
+        description: description.trim(),
+        startDate: resolvedStart,
+        targetDate: resolvedTarget,
+        dependencies: dependencyId ? [dependencyId] : [],
+        tags: [],
+        googleCalendarSync: syncToGoogle,
+        color: colorIdToHex(eventColor),
+        parentId: defaultParentId || null,
+        sectionId: defaultSectionId || null,
+      });
+
       if (syncToGoogle && savedTask.id) {
         setIsSyncingToGoogle(true);
         try {
           await syncApi.pushToGoogle([savedTask.id]);
         } catch (syncErr) {
-          console.error('Failed to sync to Google Calendar:', syncErr);
+          console.error("Failed to sync to Google Calendar:", syncErr);
         } finally {
           setIsSyncingToGoogle(false);
         }
       }
-      
-      await refreshData();
+
       openEventFullScreen(savedTask.id);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -268,24 +441,26 @@ export function EventFullScreen() {
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError('Failed to create event. Please try again.');
+        setError("Failed to create event. Please try again.");
       }
-      console.error('Error creating event:', err);
+      console.error("Error creating event:", err);
     } finally {
       setIsSaving(false);
     }
   };
 
-  if (!isCreateMode && (!viewingEventId || !event)) return null;
-
   const handleDelete = async () => {
     if (!viewingEventId) return;
-    
+
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+    isDirtyRef.current = false;
     setError(null);
-    
+
     try {
-      await tasksApi.delete(viewingEventId);
-      await refreshData();
+      await deleteTask(viewingEventId);
       setShowDeleteConfirm(false);
       closeEventFullScreen();
     } catch (err) {
@@ -294,9 +469,9 @@ export function EventFullScreen() {
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError('Failed to delete event. Please try again.');
+        setError("Failed to delete event. Please try again.");
       }
-      console.error('Error deleting event:', err);
+      console.error("Error deleting event:", err);
       setShowDeleteConfirm(false);
     }
   };
@@ -310,33 +485,27 @@ export function EventFullScreen() {
     setIsCompleting(true);
 
     try {
-      await tasksApi.toggleComplete(viewingEventId, !isCompleted);
-      
+      await toggleTaskComplete(viewingEventId);
+
       if (syncToGoogle) {
         try {
           await syncApi.pushToGoogle([viewingEventId]);
         } catch (syncErr) {
-          console.error('Failed to sync completion status to Google Calendar:', syncErr);
+          console.error("Failed to sync completion status to Google Calendar:", syncErr);
         }
       }
-
-      await refreshData();
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError('Failed to update completion status.');
+        setError("Failed to update completion status.");
       }
-      console.error('Error updating completion status:', err);
+      console.error("Error updating completion status:", err);
     } finally {
       setIsCompleting(false);
     }
-  };
-
-  const handleMilestoneClick = (child: Task) => {
-    openEventFullScreen(child.id, viewingEventId!);
   };
 
   const handleCreateMilestone = async () => {
@@ -356,21 +525,20 @@ export function EventFullScreen() {
     setIsCreatingMilestone(true);
 
     try {
-      await tasksApi.create({
+      await createTask({
         parentId: viewingEventId,
         title: newMilestoneTitle.trim(),
         description: "",
-        targetDate: new Date(newMilestoneDate).toISOString(),
+        targetDate: toIsoDateOrNull(newMilestoneDate),
         completed: false,
-        order: 0,
+        order: childTasks.length,
         tags: [],
         dependencies: [],
-      } as any);
+      });
 
       setNewMilestoneTitle("");
       setNewMilestoneDate("");
       setShowMilestoneForm(false);
-      await refreshData();
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -379,24 +547,35 @@ export function EventFullScreen() {
       } else {
         setError("Failed to create milestone");
       }
-      console.error('Error creating milestone:', err);
+      console.error("Error creating milestone:", err);
     } finally {
       setIsCreatingMilestone(false);
     }
   };
 
-  const availableDependencies = isGoal ? getRootTasks().filter(t => t.id !== viewingEventId) : [];
-  const dependencyTask = dependencyId ? tasks.find(t => t.id === dependencyId) : null;
-  const isEditMode = !isCreateMode;
+  const availableDependencies = useMemo(() => {
+    if (!isGoal) return [];
+    const roots = getRootTasks();
+    if (!viewingEventId) return roots;
+    return roots.filter(
+      (t) =>
+        t.id !== viewingEventId && !wouldCreateDependencyCycle(tasks, viewingEventId, t.id)
+    );
+  }, [isGoal, getRootTasks, viewingEventId, tasks]);
+
+  const dependencyTask = dependencyId ? tasks.find((t) => t.id === dependencyId) : null;
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-0 md:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isCreateMode ? "Create event" : title || "Event details"}
       onClick={(e) => {
-        if (e.target === e.currentTarget) closeEventFullScreen();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className={`w-full h-full md:h-[90vh] md:min-h-[460px] flex flex-col bg-[var(--theme-elevation-low)] md:rounded-xl md:shadow-2xl overflow-hidden md:w-[1024px] md:max-w-[calc(100%-2rem)]`}>
+      <div className="w-full h-full md:h-[90vh] md:min-h-[460px] flex flex-col bg-[var(--theme-elevation-low)] md:rounded-xl md:shadow-2xl overflow-hidden md:w-[1024px] md:max-w-[calc(100%-2rem)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--theme-border-neutral-default)] px-4 sm:px-6 py-3 sm:py-4 flex-shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -404,14 +583,17 @@ export function EventFullScreen() {
               <div className="flex items-center gap-1.5 text-sm min-w-0">
                 <button
                   type="button"
-                  onClick={() => openEventFullScreen(parentTask.id)}
+                  onClick={async () => {
+                    if (isDirtyRef.current) await saveChanges();
+                    openEventFullScreen(parentTask.id);
+                  }}
                   className="text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] transition-colors truncate max-w-[200px]"
                 >
                   {parentTask.title}
                 </button>
                 <ChevronRight size={14} className="text-[var(--theme-text-low)] flex-shrink-0" />
                 <span className="text-[var(--theme-text-default)] font-medium truncate">
-                  {title || 'Milestone'}
+                  {title || "Milestone"}
                 </span>
               </div>
             )}
@@ -429,7 +611,7 @@ export function EventFullScreen() {
                   variant="text-subtle"
                   size="small"
                   onClick={() => setShowMoreMenu(!showMoreMenu)}
-                  className={`transition-colors active:!bg-[var(--theme-background-neutral-pressed)] ${showMoreMenu ? 'bg-[var(--theme-background-neutral-pressed)] border border-[var(--theme-border-neutral-default)]' : 'hover:bg-[var(--theme-background-neutral-hover)]'}`}
+                  className={`transition-colors active:!bg-[var(--theme-background-neutral-pressed)] ${showMoreMenu ? "bg-[var(--theme-background-neutral-pressed)] border border-[var(--theme-border-neutral-default)]" : "hover:bg-[var(--theme-background-neutral-hover)]"}`}
                   icon={<MoreVertical size={20} className="text-[var(--theme-text-default)]" />}
                   aria-label="More options"
                 />
@@ -445,7 +627,7 @@ export function EventFullScreen() {
                       className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)] rounded transition-colors disabled:opacity-50"
                     >
                       {isCompleted ? <RotateCcw size={16} /> : <CheckCircle2 size={16} />}
-                      {isCompleting ? 'Updating...' : isCompleted ? 'Restore' : 'Mark Completed'}
+                      {isCompleting ? "Updating..." : isCompleted ? "Restore" : "Mark Completed"}
                     </button>
                     <button
                       type="button"
@@ -467,14 +649,14 @@ export function EventFullScreen() {
               size="small"
               variant="text-subtle"
               htmlType="button"
-              onClick={closeEventFullScreen}
+              onClick={handleClose}
               className="hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
               icon={<X size={20} className="text-[var(--theme-text-default)]" />}
               aria-label="Close"
             />
           </div>
         </div>
-        
+
         {/* Content */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
           <div className="flex-1 overflow-auto min-h-0">
@@ -485,28 +667,41 @@ export function EventFullScreen() {
                   <p className="text-[var(--theme-text-danger)] text-sm">{error}</p>
                 </div>
               )}
-              
+
               <div className="mb-4 sm:mb-6">
                 <textarea
                   ref={titleRef}
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    const nextTitle = e.target.value;
+                    setTitle(nextTitle);
+                    scheduleAutoSave({ title: nextTitle });
+                  }}
                   placeholder={isMilestone ? "Milestone name" : "Event name"}
                   rows={1}
                   className="w-full bg-transparent text-2xl sm:text-3xl font-semibold text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] resize-none outline-none border-none leading-relaxed overflow-hidden"
-                  style={{ minHeight: '40px' }}
+                  style={{ minHeight: "40px" }}
                 />
               </div>
-              
+
               <div className="flex items-center gap-2 mb-6 sm:mb-8 flex-wrap">
                 {(isGoal || isCreateMode) && (
                   <DatePicker
                     startDate={startDate}
                     endDate={targetDate}
                     hasEndDate={hasEndDate}
-                    onStartDateChange={setStartDate}
-                    onEndDateChange={setTargetDate}
-                    onHasEndDateChange={setHasEndDate}
+                    onStartDateChange={(val) => {
+                      setStartDate(val);
+                      scheduleAutoSave({ startDate: val });
+                    }}
+                    onEndDateChange={(val) => {
+                      setTargetDate(val);
+                      scheduleAutoSave({ targetDate: val });
+                    }}
+                    onHasEndDateChange={(val) => {
+                      setHasEndDate(val);
+                      scheduleAutoSave({ hasEndDate: val });
+                    }}
                   />
                 )}
 
@@ -515,18 +710,24 @@ export function EventFullScreen() {
                     startDate={targetDate}
                     endDate=""
                     hasEndDate={false}
-                    onStartDateChange={setTargetDate}
+                    onStartDateChange={(val) => {
+                      setTargetDate(val);
+                      scheduleAutoSave({ targetDate: val });
+                    }}
                     onEndDateChange={() => {}}
                     onHasEndDateChange={() => {}}
                     showEndDateToggle={false}
                     pillPlaceholder="Due Date"
                   />
                 )}
-                
+
                 {(isGoal || isCreateMode) && (
                   <ColorPicker
                     value={eventColor}
-                    onChange={setEventColor}
+                    onChange={(color) => {
+                      setEventColor(color);
+                      scheduleAutoSave({ eventColor: color });
+                    }}
                   />
                 )}
 
@@ -538,13 +739,17 @@ export function EventFullScreen() {
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] text-sm text-[var(--theme-text-default)] transition-colors"
                     >
                       <ListChecks size={16} />
-                      <span>{dependencyTask ? dependencyTask.title : 'Dependency'}</span>
+                      <span>{dependencyTask ? dependencyTask.title : "Dependency"}</span>
                     </button>
                     {showDependencyPicker && (
                       <div className="absolute top-full left-0 mt-2 p-2 bg-[var(--theme-elevation-low)] border border-[var(--theme-border-neutral-default)] rounded-lg shadow-lg z-10 min-w-[200px] max-h-[200px] overflow-auto">
                         <button
                           type="button"
-                          onClick={() => { setDependencyId(""); setShowDependencyPicker(false); }}
+                          onClick={() => {
+                            setDependencyId("");
+                            setShowDependencyPicker(false);
+                            scheduleAutoSave({ dependencyId: "" });
+                          }}
                           className="w-full text-left px-2 py-1.5 text-sm text-[var(--theme-text-low)] hover:bg-[var(--theme-background-neutral-hover)] rounded"
                         >
                           None
@@ -553,7 +758,11 @@ export function EventFullScreen() {
                           <button
                             key={t.id}
                             type="button"
-                            onClick={() => { setDependencyId(t.id); setShowDependencyPicker(false); }}
+                            onClick={() => {
+                              setDependencyId(t.id);
+                              setShowDependencyPicker(false);
+                              scheduleAutoSave({ dependencyId: t.id });
+                            }}
                             className="w-full text-left px-2 py-1.5 text-sm text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)] rounded truncate"
                           >
                             {t.title}
@@ -570,16 +779,26 @@ export function EventFullScreen() {
                 {(isGoal || isCreateMode) && (
                   <button
                     type="button"
-                    onClick={() => setSyncToGoogle(!syncToGoogle)}
+                    onClick={() => {
+                      const next = !syncToGoogle;
+                      setSyncToGoogle(next);
+                      scheduleAutoSave({ syncToGoogle: next });
+                    }}
                     disabled={isSyncingToGoogle}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-sm transition-colors ${
-                      syncToGoogle 
-                        ? 'border-[var(--theme-border-brand)] bg-[var(--theme-background-brand-default)] text-[var(--theme-text-brand)]' 
-                        : 'border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] text-[var(--theme-text-default)]'
-                    } ${isSyncingToGoogle ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      syncToGoogle
+                        ? "border-[var(--theme-border-brand)] bg-[var(--theme-background-brand-default)] text-[var(--theme-text-brand)]"
+                        : "border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] text-[var(--theme-text-default)]"
+                    } ${isSyncingToGoogle ? "opacity-50 cursor-not-allowed" : ""}`}
                   >
                     <GoogleCalendarIcon size={16} />
-                    <span>{isSyncingToGoogle ? 'Syncing...' : syncToGoogle ? 'Synced to Google' : 'Sync to Google'}</span>
+                    <span>
+                      {isSyncingToGoogle
+                        ? "Syncing..."
+                        : syncToGoogle
+                          ? "Synced to Google"
+                          : "Sync to Google"}
+                    </span>
                   </button>
                 )}
 
@@ -587,7 +806,10 @@ export function EventFullScreen() {
                   <div className="relative">
                     <button
                       type="button"
-                      onClick={() => { setShowMilestoneForm(!showMilestoneForm); setShowDependencyPicker(false); }}
+                      onClick={() => {
+                        setShowMilestoneForm(!showMilestoneForm);
+                        setShowDependencyPicker(false);
+                      }}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] text-sm text-[var(--theme-text-default)] transition-colors"
                     >
                       <Plus size={16} />
@@ -604,27 +826,45 @@ export function EventFullScreen() {
                             className="w-full px-3 py-2 text-sm bg-[var(--theme-background-input-default)] border border-[var(--theme-border-neutral-default)] rounded text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:outline-none focus:border-[var(--theme-border-neutral-high)]"
                             autoFocus
                             onKeyDown={(e) => {
-                              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleCreateMilestone(); }
-                              if (e.key === "Escape") { setShowMilestoneForm(false); setNewMilestoneTitle(""); setNewMilestoneDate(""); }
+                              if (e.key === "Enter" && !e.shiftKey) {
+                                e.preventDefault();
+                                handleCreateMilestone();
+                              }
+                              if (e.key === "Escape") {
+                                setShowMilestoneForm(false);
+                                setNewMilestoneTitle("");
+                                setNewMilestoneDate("");
+                              }
                             }}
                           />
-                          <DateInput value={newMilestoneDate} onChange={setNewMilestoneDate} placeholder="Due date" />
+                          <DateInput
+                            value={newMilestoneDate}
+                            onChange={setNewMilestoneDate}
+                            placeholder="Due date"
+                          />
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
+                            <Button
+                              htmlType="button"
+                              variant="primary"
+                              size="small"
                               onClick={handleCreateMilestone}
                               disabled={isCreatingMilestone}
-                              className="flex-1 px-3 py-1.5 bg-[var(--theme-background-primary-default)] hover:bg-[var(--theme-background-primary-hover)] text-[var(--theme-text-primary)] rounded text-sm font-medium transition-colors disabled:opacity-50"
+                              className="flex-1"
                             >
                               {isCreatingMilestone ? "Adding..." : "Add"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { setShowMilestoneForm(false); setNewMilestoneTitle(""); setNewMilestoneDate(""); }}
-                              className="px-3 py-1.5 text-sm text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] transition-colors"
+                            </Button>
+                            <Button
+                              htmlType="button"
+                              variant="text-subtle"
+                              size="small"
+                              onClick={() => {
+                                setShowMilestoneForm(false);
+                                setNewMilestoneTitle("");
+                                setNewMilestoneDate("");
+                              }}
                             >
                               Cancel
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       </div>
@@ -632,42 +872,75 @@ export function EventFullScreen() {
                   </div>
                 )}
               </div>
-              
+
               <div className="min-h-[200px] sm:min-h-[300px]">
                 <MarkdownEditor
                   value={description}
-                  onChange={setDescription}
+                  onChange={(val) => {
+                    setDescription(val);
+                    scheduleAutoSave({ description: val });
+                  }}
                   placeholder="Add a description..."
                 />
               </div>
             </div>
           </div>
         </div>
-        
+
         {/* Footer */}
         <div className="flex items-center justify-end border-t border-[var(--theme-border-neutral-default)] px-4 sm:px-6 py-3 sm:py-4 flex-shrink-0">
           <div className="flex items-center gap-2">
-            <Button htmlType="button" variant="secondary" size="small" onClick={closeEventFullScreen} disabled={isSaving}>
-              Cancel
-            </Button>
-            {isCreateMode && (
-              <Button htmlType="button" variant="primary" size="small" disabled={isSaving || isSyncingToGoogle} onClick={handleCreate}>
-                {isSyncingToGoogle ? 'Syncing...' : isSaving ? 'Creating...' : 'Create'}
-              </Button>
-            )}
-            {isEditMode && (
-              <Button htmlType="button" variant="primary" size="small" disabled={isSaving} onClick={() => saveChanges()}>
-                {isSaving ? 'Saving...' : 'Save'}
-              </Button>
+            {isCreateMode ? (
+              <>
+                <Button
+                  htmlType="button"
+                  variant="secondary"
+                  size="small"
+                  onClick={closeEventFullScreen}
+                  disabled={isSaving}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  htmlType="button"
+                  variant="primary"
+                  size="small"
+                  disabled={isSaving || isSyncingToGoogle}
+                  onClick={handleCreate}
+                >
+                  {isSyncingToGoogle ? "Syncing..." : isSaving ? "Creating..." : "Create"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  htmlType="button"
+                  variant="secondary"
+                  size="small"
+                  onClick={handleClose}
+                  disabled={isSaving}
+                >
+                  Done
+                </Button>
+                <Button
+                  htmlType="button"
+                  variant="primary"
+                  size="small"
+                  disabled={isSaving}
+                  onClick={() => saveChanges()}
+                >
+                  {isSaving ? "Saving..." : "Save"}
+                </Button>
+              </>
             )}
           </div>
         </div>
       </div>
-      
+
       {isEditMode && (
         <ConfirmDialog
           isOpen={showDeleteConfirm}
-          title={`Delete ${isMilestone ? 'Milestone' : 'Event'}`}
+          title={`Delete ${isMilestone ? "Milestone" : "Event"}`}
           message={`Are you sure you want to delete "${event?.title}"? This action cannot be undone.`}
           confirmLabel="Delete"
           cancelLabel="Cancel"

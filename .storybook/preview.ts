@@ -3,15 +3,15 @@ import type { DecoratorFunction } from 'storybook/internal/types';
 import React, { useEffect } from 'react';
 import '../src/app/globals.css';
 
-// Theme decorator that sets the theme on the document root
-const withTheme: DecoratorFunction<ReactRenderer> = (Story, context) => {
-  const theme = context.globals.theme || 'light';
-
+function ThemeWrapper({
+  theme,
+  children,
+}: {
+  theme: string;
+  children: React.ReactNode;
+}) {
   useEffect(() => {
-    // Set the data-theme attribute on the document root element
     document.documentElement.setAttribute('data-theme', theme);
-
-    // Cleanup: reset to light on unmount (optional)
     return () => {
       document.documentElement.setAttribute('data-theme', 'light');
     };
@@ -27,6 +27,17 @@ const withTheme: DecoratorFunction<ReactRenderer> = (Story, context) => {
         transition: 'background-color 0.2s ease',
       },
     },
+    children
+  );
+}
+
+// Theme decorator that sets the theme on the document root
+const withTheme: DecoratorFunction<ReactRenderer> = (Story, context) => {
+  const theme = context.globals.theme || 'light';
+
+  return React.createElement(
+    ThemeWrapper,
+    { theme },
     React.createElement(Story)
   );
 };

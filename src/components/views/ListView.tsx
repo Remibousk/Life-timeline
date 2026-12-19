@@ -91,7 +91,7 @@ export function ListView() {
           return next;
         });
       }, 500);
-    } catch (error) {
+    } catch {
       setCompletingTasks(prev => {
         const next = new Set(prev);
         next.delete(taskId);
@@ -305,7 +305,7 @@ export function ListView() {
                     onChange={(e) => setNewSectionTitle(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') handleAddSection(); if (e.key === 'Escape') { setIsAddingSection(false); setNewSectionTitle(''); } }}
                     placeholder="Section name..."
-                    className="flex-1 px-3 py-1.5 text-sm border border-[var(--theme-border-neutral-default)] rounded-lg bg-[var(--theme-background-input-default)] text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-border-focus)]"
+                    className="flex-1 px-3 py-1.5 text-sm border border-[var(--theme-border-neutral-default)] rounded-lg bg-[var(--theme-background-input-default)] text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-border-brand)]"
                     autoFocus
                   />
                   <Button onClick={handleAddSection} variant="primary" size="small">Add</Button>

@@ -533,6 +533,7 @@
   --theme-background-input-pressed: var(--light-background-input-pressed);
   --theme-background-accent-neutral-low: var(--light-background-accent-neutral-low);
   --theme-background-accent-blue-low: var(--light-background-accent-blue-low);
+  --theme-background-accent-purple-low: var(--light-background-accent-purple-low);
   
   /* Event colors - designed for visibility on timeline */
   --theme-event-color-purple: #A55FFF;
@@ -636,6 +637,7 @@
     --theme-background-input-pressed: var(--dark-background-input-pressed);
     --theme-background-accent-neutral-low: var(--dark-background-accent-neutral-low);
     --theme-background-accent-blue-low: var(--dark-background-accent-blue-low);
+    --theme-background-accent-purple-low: var(--dark-background-accent-purple-low);
     
     /* Event colors - designed for visibility on timeline */
     --theme-event-color-purple: #B57EFF;
@@ -739,6 +741,7 @@
   --theme-background-input-pressed: var(--dark-background-input-pressed);
   --theme-background-accent-neutral-low: var(--dark-background-accent-neutral-low);
   --theme-background-accent-blue-low: var(--dark-background-accent-blue-low);
+  --theme-background-accent-purple-low: var(--dark-background-accent-purple-low);
   
   /* Event colors - designed for visibility on timeline */
   --theme-event-color-purple: #B57EFF;
