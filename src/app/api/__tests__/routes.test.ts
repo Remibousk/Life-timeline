@@ -112,6 +112,15 @@ describe('API route handlers security & contracts', () => {
     );
     expect(selfDepRes.status).toBe(400);
 
+    // Partial update setting only targetDate earlier than stored startDate is rejected with 400
+    const badRangeRes = await updateTaskRoute(
+      makeJsonRequest(`http://localhost/api/tasks/${aliceTask.id}`, 'PUT', {
+        targetDate: '2026-04-01',
+      }),
+      { params: Promise.resolve({ id: aliceTask.id }) }
+    );
+    expect(badRangeRes.status).toBe(400);
+
     // Switch to Bob: cannot see, modify, or delete Alice's task
     mockAuth.mockResolvedValue({ userId: 'user-bob' });
 

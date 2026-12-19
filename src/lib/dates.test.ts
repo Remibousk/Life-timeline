@@ -9,6 +9,7 @@ import {
   formatDisplayDate,
   formatRelativeDueDate,
   isDateOverdue,
+  hasTimeComponent,
   dateKeyToStartOfDayIso,
   dateKeyToEndOfDayIso,
 } from './dates';
@@ -69,9 +70,34 @@ describe('dates utilities', () => {
     expect(isDateOverdue('2026-05-11', now)).toBe(false);
   });
 
-  it('builds inclusive start-of-day and end-of-day ISO query timestamps', () => {
-    expect(dateKeyToStartOfDayIso('2026-05-01')).toBe('2026-05-01T00:00:00.000Z');
-    expect(dateKeyToEndOfDayIso('2026-05-01')).toBe('2026-05-01T23:59:59.999Z');
+  it('detects timed ISO timestamps vs date-only strings', () => {
+    expect(hasTimeComponent('2026-05-01T14:30:00+11:00')).toBe(true);
+    expect(hasTimeComponent('2026-05-01T09:00:00.000Z')).toBe(true);
+    expect(hasTimeComponent('2026-05-01')).toBe(false);
+    expect(hasTimeComponent('2026-05-01T00:00:00.000Z')).toBe(false);
+    expect(hasTimeComponent(null)).toBe(false);
+  });
+
+  it('builds local-midnight start-of-day and end-of-day ISO query timestamps', () => {
+    const startIso = dateKeyToStartOfDayIso('2026-05-01');
+    const endIso = dateKeyToEndOfDayIso('2026-05-01');
+    expect(startIso).not.toBeNull();
+    expect(endIso).not.toBeNull();
+
+    const startDate = new Date(startIso!);
+    expect(startDate.getFullYear()).toBe(2026);
+    expect(startDate.getMonth()).toBe(4);
+    expect(startDate.getDate()).toBe(1);
+    expect(startDate.getHours()).toBe(0);
+    expect(startDate.getMinutes()).toBe(0);
+
+    const endDate = new Date(endIso!);
+    expect(endDate.getFullYear()).toBe(2026);
+    expect(endDate.getMonth()).toBe(4);
+    expect(endDate.getDate()).toBe(1);
+    expect(endDate.getHours()).toBe(23);
+    expect(endDate.getMinutes()).toBe(59);
+
     expect(dateKeyToEndOfDayIso('')).toBeNull();
   });
 });

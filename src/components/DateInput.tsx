@@ -105,6 +105,7 @@ export function DateInput({
             }
             if (e.key === "Escape") {
               e.preventDefault();
+              e.stopPropagation();
               setDraftText(null);
               setIsOpen(false);
             }

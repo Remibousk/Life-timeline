@@ -237,6 +237,7 @@ export function MarkdownEditor({
                 }
                 if (e.key === "Escape") {
                   e.preventDefault();
+                  e.stopPropagation();
                   setIsLinkInputOpen(false);
                   setLinkError(null);
                 }

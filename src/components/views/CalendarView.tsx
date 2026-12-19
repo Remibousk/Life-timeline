@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { ChevronLeft, ChevronRight, RefreshCw, ExternalLink, X, Clock } from 'lucide-react';
 import { Button } from '@/components/Button';
 import { useTimeline } from '@/contexts/TimelineContext';
 import { useUI } from '@/contexts/UIContext';
 import { useView } from '@/contexts/ViewContext';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import {
   format,
   startOfMonth,
@@ -161,6 +162,23 @@ export function CalendarView() {
 
   const [selectedGoogleEvent, setSelectedGoogleEvent] = useState<CalendarEvent | null>(null);
   const [overflowDay, setOverflowDay] = useState<{ day: Date; items: CalendarItem[] } | null>(null);
+  const overflowDialogRef = useRef<HTMLDivElement>(null);
+  const googleEventDialogRef = useRef<HTMLDivElement>(null);
+
+  const closeOverflowDialog = useCallback(() => setOverflowDay(null), []);
+  const closeGoogleEventDialog = useCallback(() => setSelectedGoogleEvent(null), []);
+
+  useDialogA11y({
+    isOpen: Boolean(overflowDay),
+    onClose: closeOverflowDialog,
+    containerRef: overflowDialogRef,
+  });
+
+  useDialogA11y({
+    isOpen: Boolean(selectedGoogleEvent),
+    onClose: closeGoogleEventDialog,
+    containerRef: googleEventDialogRef,
+  });
 
   const { viewStart, viewEnd } = useMemo(() => {
     if (viewMode === 'month') {
@@ -309,19 +327,6 @@ export function CalendarView() {
 
     return items;
   }, [getRootTasks, googleEvents, syncedTaskIds, syncedPairs, filters]);
-
-  // Close overflow or Google-event dialog on Escape
-  useEffect(() => {
-    if (!selectedGoogleEvent && !overflowDay) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      if (selectedGoogleEvent) setSelectedGoogleEvent(null);
-      else if (overflowDay) setOverflowDay(null);
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectedGoogleEvent, overflowDay]);
 
   const getItemsForDay = useCallback(
     (day: Date): CalendarItem[] => {
@@ -513,7 +518,10 @@ export function CalendarView() {
             if (e.target === e.currentTarget) setOverflowDay(null);
           }}
         >
-          <div className="w-full max-w-sm rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] shadow-xl overflow-hidden">
+          <div
+            ref={overflowDialogRef}
+            className="w-full max-w-sm rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] shadow-xl overflow-hidden"
+          >
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--theme-border-neutral-default)]">
               <h3 className="text-sm font-semibold text-[var(--theme-text-default)]">
                 {format(overflowDay.day, 'EEEE, MMM d, yyyy')}
@@ -554,7 +562,10 @@ export function CalendarView() {
             if (e.target === e.currentTarget) setSelectedGoogleEvent(null);
           }}
         >
-          <div className="w-full max-w-md rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] shadow-xl overflow-hidden">
+          <div
+            ref={googleEventDialogRef}
+            className="w-full max-w-md rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] shadow-xl overflow-hidden"
+          >
             <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--theme-border-neutral-default)]">
               <h3 className="text-base font-semibold text-[var(--theme-text-default)] truncate pr-2">
                 {selectedGoogleEvent.summary}

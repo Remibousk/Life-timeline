@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, RefObject } from 'react';
+import { useEffect, useRef, RefObject } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -18,8 +18,15 @@ interface UseDialogA11yOptions {
   disabled?: boolean;
 }
 
+function getVisibleFocusables(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.offsetParent !== null
+  );
+}
+
 /**
- * Provides Escape-to-close, Tab focus trapping, and focus restoration for modal dialogs.
+ * Provides Escape-to-close, Tab focus trapping, initial focus management, and focus restoration
+ * for modal dialogs without re-triggering focus shifts when callbacks or nested `disabled` flags change.
  */
 export function useDialogA11y({
   isOpen,
@@ -27,24 +34,58 @@ export function useDialogA11y({
   containerRef,
   disabled = false,
 }: UseDialogA11yOptions) {
+  const onCloseRef = useRef(onClose);
+
   useEffect(() => {
-    if (!isOpen || disabled) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Capture focus when dialog opens, move focus inside if needed, and restore ONLY on close/unmount
+  useEffect(() => {
+    if (!isOpen) return;
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
 
+    const frameId = requestAnimationFrame(() => {
+      const container = containerRef.current;
+      if (!container) return;
+      if (container.contains(document.activeElement)) return;
+
+      const focusables = getVisibleFocusables(container);
+      if (focusables.length > 0) {
+        focusables[0].focus();
+      } else {
+        if (!container.hasAttribute('tabindex')) {
+          container.setAttribute('tabindex', '-1');
+        }
+        container.focus();
+      }
+    });
+
+    return () => {
+      cancelAnimationFrame(frameId);
+      if (previouslyFocused && document.contains(previouslyFocused)) {
+        previouslyFocused.focus();
+      }
+    };
+  }, [isOpen, containerRef]);
+
+  // Handle Escape (respecting nested controls that already handled it) and Tab focus trapping
+  useEffect(() => {
+    if (!isOpen || disabled) return;
+
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
       if (event.key !== 'Tab' || !containerRef.current) return;
 
-      const focusables = Array.from(
-        containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => el.offsetParent !== null);
-
+      const focusables = getVisibleFocusables(containerRef.current);
       if (focusables.length === 0) return;
 
       const first = focusables[0];
@@ -65,9 +106,6 @@ export function useDialogA11y({
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      if (previouslyFocused && document.contains(previouslyFocused)) {
-        previouslyFocused.focus();
-      }
     };
-  }, [isOpen, disabled, onClose, containerRef]);
+  }, [isOpen, disabled, containerRef]);
 }

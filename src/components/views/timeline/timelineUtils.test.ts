@@ -10,6 +10,7 @@ import {
   dateKeyToX,
   xToDateKey,
   clampDragGeometry,
+  computeDraggedTaskDates,
   computeVisibleMonths,
   computeVisibleYears,
   MAX_TIMELINE_CSS_WIDTH,
@@ -93,6 +94,69 @@ describe('timelineUtils', () => {
     const pastZero = clampDragGeometry({ type: 'start', initialLeft: 100, initialWidth: 200 }, -500, 48);
     expect(pastZero.left).toBe(0);
     expect(pastZero.width).toBe(300);
+  });
+
+  it('preserves short timeframe duration at low zoom and avoids adding startDate to deadline-only tasks', () => {
+    // 3-day task at low zoom (scale = 2px/day, drawn 48px wide): moving +10px (+5 days) keeps 3-day duration
+    const movedShort = computeDraggedTaskDates(
+      {
+        type: 'move',
+        spanKind: 'timeframe',
+        initialStartKey: '2026-05-01',
+        initialEndKey: '2026-05-04',
+        hasStartDate: true,
+        hasTargetDate: true,
+      },
+      10,
+      2
+    );
+    expect(movedShort).toEqual({ startDate: '2026-05-06', targetDate: '2026-05-09' });
+
+    // Resizing start handle keeps initialEndKey intact
+    const resizedStart = computeDraggedTaskDates(
+      {
+        type: 'start',
+        spanKind: 'timeframe',
+        initialStartKey: '2026-05-01',
+        initialEndKey: '2026-05-04',
+        hasStartDate: true,
+        hasTargetDate: true,
+      },
+      -4,
+      2
+    );
+    expect(resizedStart).toEqual({ startDate: '2026-04-29', targetDate: '2026-05-04' });
+
+    // Moving a deadline-only (targetDate-only) point-in-time task does NOT add startDate
+    const movedDeadline = computeDraggedTaskDates(
+      {
+        type: 'move',
+        spanKind: 'point-in-time',
+        initialStartKey: '2026-05-10',
+        initialEndKey: '2026-05-10',
+        hasStartDate: false,
+        hasTargetDate: true,
+      },
+      16,
+      8
+    );
+    expect(movedDeadline).toEqual({ targetDate: '2026-05-12' });
+    expect('startDate' in movedDeadline).toBe(false);
+
+    // Moving an ongoing task shifts only startDate
+    const movedOngoing = computeDraggedTaskDates(
+      {
+        type: 'move',
+        spanKind: 'ongoing',
+        initialStartKey: '2026-05-01',
+        initialEndKey: '2026-08-01',
+        hasStartDate: true,
+        hasTargetDate: false,
+      },
+      24,
+      8
+    );
+    expect(movedOngoing).toEqual({ startDate: '2026-05-04' });
   });
 
   it('flattens dependency trees, respects collapse state, and survives cycles', () => {

@@ -225,6 +225,7 @@ export function DatePicker({
                 }
                 if (e.key === "Escape") {
                   e.preventDefault();
+                  e.stopPropagation();
                   setStartDraft(null);
                   setEndDraft(null);
                   setIsOpen(false);

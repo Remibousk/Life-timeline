@@ -5,6 +5,8 @@ import path from 'path';
 import {
   getTasks,
   createTask,
+  createTasksBulk,
+  deleteTasksBulk,
   updateTask,
   deleteTask,
   getSections,
@@ -131,5 +133,39 @@ describe('storage (locked atomic JSON fallback & multi-tenant isolation)', () =>
     expect(await deleteSection(userId, 'sec-1')).toBe(true);
     expect(await getSections(userId)).toEqual([]);
     expect((await getTasks(userId))[0].sectionId).toBeNull();
+  });
+
+  it('adopts legacy global tasks.json and sections.json once for the first user only', async () => {
+    await fs.writeFile(
+      path.join(tempDir, 'tasks.json'),
+      JSON.stringify([makeTask({ id: 'legacy-1', title: 'Legacy Goal' })]),
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(tempDir, 'sections.json'),
+      JSON.stringify([makeSection({ id: 'legacy-sec', title: 'Legacy Section' })]),
+      'utf-8'
+    );
+
+    const firstUserTasks = await getTasks('owner-user');
+    const firstUserSections = await getSections('owner-user');
+    expect(firstUserTasks.map((t) => t.id)).toEqual(['legacy-1']);
+    expect(firstUserSections.map((s) => s.id)).toEqual(['legacy-sec']);
+
+    // Subsequent user does NOT inherit legacy files
+    expect(await getTasks('second-user')).toEqual([]);
+    expect(await getSections('second-user')).toEqual([]);
+  });
+
+  it('supports bulk create and bulk rollback delete', async () => {
+    const userId = 'user-bulk';
+    await createTasksBulk(userId, [
+      makeTask({ id: 'b1', title: 'Bulk 1' }),
+      makeTask({ id: 'b2', title: 'Bulk 2' }),
+    ]);
+    expect((await getTasks(userId)).map((t) => t.id)).toEqual(['b1', 'b2']);
+
+    await deleteTasksBulk(userId, ['b1', 'b2']);
+    expect(await getTasks(userId)).toEqual([]);
   });
 });

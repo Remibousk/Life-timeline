@@ -55,5 +55,14 @@ describe('task filtering', () => {
         dateRange: { start: '2026-10-01', end: '2026-12-01' },
       })
     ).toBe(false);
+
+    // Empty dateRange does not drop undated tasks
+    const undatedTask: Task = { ...sampleTask, startDate: null, targetDate: null };
+    expect(
+      matchesTaskFilters(undatedTask, {
+        ...emptyFilters,
+        dateRange: { start: '', end: '' },
+      })
+    ).toBe(true);
   });
 });

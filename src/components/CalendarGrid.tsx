@@ -93,6 +93,7 @@ export function CalendarGrid({
           return;
         case "Escape":
           e.preventDefault();
+          e.stopPropagation();
           onEscape();
           return;
         default:
