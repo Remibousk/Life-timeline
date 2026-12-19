@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useUI } from "@/contexts/UIContext";
 import { useTimeline } from "@/contexts/TimelineContext";
+import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { Button } from "@/components/Button";
 import { DatePicker } from "@/components/DatePicker";
 import { MilestoneSidebar } from "@/components/MilestoneSidebar";
@@ -165,6 +166,7 @@ function EventFullScreenContent({
 
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDirtyRef = useRef(false);
   const draftVersionRef = useRef(0);
@@ -378,25 +380,25 @@ function EventFullScreenContent({
     closeEventFullScreen();
   }, [isEditMode, saveChanges, closeEventFullScreen]);
 
-  // Escape closes innermost open layer first before closing the modal
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || showDeleteConfirm) return;
-      if (showMoreMenu) {
-        e.preventDefault();
-        setShowMoreMenu(false);
-        return;
-      }
-      if (showDependencyPicker) {
-        e.preventDefault();
-        setShowDependencyPicker(false);
-        return;
-      }
-      handleClose();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [handleClose, showDeleteConfirm, showMoreMenu, showDependencyPicker]);
+  const handleEscape = useCallback(() => {
+    if (showMoreMenu) {
+      setShowMoreMenu(false);
+      return;
+    }
+    if (showDependencyPicker) {
+      setShowDependencyPicker(false);
+      return;
+    }
+    handleClose();
+  }, [showMoreMenu, showDependencyPicker, handleClose]);
+
+  // Escape-to-close (layered), focus trap, and focus restoration (paused while ConfirmDialog is open)
+  useDialogA11y({
+    isOpen: true,
+    onClose: handleEscape,
+    containerRef: dialogRef,
+    disabled: showDeleteConfirm,
+  });
 
   useEffect(() => {
     if (titleRef.current) {
@@ -573,7 +575,10 @@ function EventFullScreenContent({
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="w-full h-full md:h-[90vh] md:min-h-[460px] flex flex-col bg-[var(--theme-elevation-low)] md:rounded-xl md:shadow-2xl overflow-hidden md:w-[1024px] md:max-w-[calc(100%-2rem)]">
+      <div
+        ref={dialogRef}
+        className="w-full h-full md:h-[90vh] md:min-h-[460px] flex flex-col bg-[var(--theme-elevation-low)] md:rounded-xl md:shadow-2xl overflow-hidden md:w-[1024px] md:max-w-[calc(100%-2rem)]"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--theme-border-neutral-default)] px-4 sm:px-6 py-3 sm:py-4 flex-shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">

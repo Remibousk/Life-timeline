@@ -3,7 +3,6 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, ReactNode } from 'react';
 
 interface UIState {
-  isSidebarOpen: boolean;
   selectedTaskId: string | null;
   viewingEventId: string | null;
   parentEventId: string | null;
@@ -23,7 +22,6 @@ interface UIContextType extends UIState {
   openEventFullScreen: (eventId: string, parentId?: string) => void;
   closeEventFullScreen: () => void;
   navigateToParentEvent: () => void;
-  toggleSidebar: () => void;
   selectTask: (taskId: string | null) => void;
 }
 
@@ -31,7 +29,6 @@ const UIContext = createContext<UIContextType | undefined>(undefined);
 
 export function UIProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<UIState>({
-    isSidebarOpen: true,
     selectedTaskId: null,
     viewingEventId: null,
     parentEventId: null,
@@ -98,13 +95,6 @@ export function UIProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const toggleSidebar = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      isSidebarOpen: !prev.isSidebarOpen,
-    }));
-  }, []);
-
   const selectTask = useCallback((taskId: string | null) => {
     setState((prev) => ({
       ...prev,
@@ -119,7 +109,6 @@ export function UIProvider({ children }: { children: ReactNode }) {
       openEventFullScreen,
       closeEventFullScreen,
       navigateToParentEvent,
-      toggleSidebar,
       selectTask,
     }),
     [
@@ -128,7 +117,6 @@ export function UIProvider({ children }: { children: ReactNode }) {
       openEventFullScreen,
       closeEventFullScreen,
       navigateToParentEvent,
-      toggleSidebar,
       selectTask,
     ]
   );
