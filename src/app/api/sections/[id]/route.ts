@@ -12,7 +12,7 @@ export async function GET(
     if (authResult.response) return authResult.response;
 
     const { id } = await params;
-    const section = await getSectionById(id);
+    const section = await getSectionById(authResult.userId, id);
 
     if (!section) {
       return NextResponse.json({ error: 'Section not found' }, { status: 404 });
@@ -38,7 +38,7 @@ export async function PUT(
 
     const validated = updateSectionSchema.parse(parsed.data);
 
-    const updatedSection = await updateSection(id, validated);
+    const updatedSection = await updateSection(authResult.userId, id, validated);
 
     if (!updatedSection) {
       return NextResponse.json({ error: 'Section not found' }, { status: 404 });
@@ -59,7 +59,7 @@ export async function DELETE(
     if (authResult.response) return authResult.response;
 
     const { id } = await params;
-    const deleted = await deleteSection(id);
+    const deleted = await deleteSection(authResult.userId, id);
 
     if (!deleted) {
       return NextResponse.json({ error: 'Section not found' }, { status: 404 });

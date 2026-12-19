@@ -7,7 +7,7 @@ import { Task, Section } from '@/types/goals';
 import { Plus, ChevronDown, ChevronRight, Lock, Calendar, Check } from 'lucide-react';
 import { Button } from '@/components/Button';
 import { useState, useMemo, useCallback } from 'react';
-import { sectionsApi } from '@/lib/api';
+import { formatRelativeDueDate, isDateOverdue } from '@/lib/dates';
 
 export function ListView() {
   const { 
@@ -17,7 +17,7 @@ export function ListView() {
     isTaskBlocked, 
     getBlockingTasks,
     toggleTaskComplete,
-    refreshData 
+    createSection,
   } = useTimeline();
   const { openAddEventModal, openEventFullScreen, selectTask } = useUI();
   const { filters } = useView();
@@ -118,12 +118,11 @@ export function ListView() {
     if (!newSectionTitle.trim()) return;
     
     try {
-      await sectionsApi.create({
+      await createSection({
         title: newSectionTitle.trim(),
         order: sections.length,
         collapsed: false,
       });
-      await refreshData();
       setNewSectionTitle('');
       setIsAddingSection(false);
     } catch (error) {
@@ -131,26 +130,9 @@ export function ListView() {
     }
   };
   
-  const formatDate = (dateString: string | null | undefined) => {
-    if (!dateString) return null;
-    const date = new Date(dateString);
-    const today = new Date();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    
-    if (date.toDateString() === today.toDateString()) return 'Today';
-    if (date.toDateString() === tomorrow.toDateString()) return 'Tomorrow';
-    
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
+  const formatDate = (dateString: string | null | undefined) => formatRelativeDueDate(dateString);
   
-  const isOverdue = (dateString: string | null | undefined) => {
-    if (!dateString) return false;
-    const date = new Date(dateString);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return date < today;
-  };
+  const isOverdue = (dateString: string | null | undefined) => isDateOverdue(dateString);
 
   const renderTaskRow = (task: Task) => {
     const childTasks = getChildTasks(task.id);

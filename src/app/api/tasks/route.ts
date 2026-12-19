@@ -10,7 +10,7 @@ export async function GET() {
     const authResult = await requireAuth();
     if (authResult.response) return authResult.response;
 
-    const tasks = await getTasks();
+    const tasks = await getTasks(authResult.userId);
     return NextResponse.json(tasks);
   } catch (error) {
     return handleApiError(error, 'Failed to fetch tasks');
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     };
 
-    await createTaskInDb(task);
+    await createTaskInDb(authResult.userId, task);
 
     return NextResponse.json(task, { status: 201 });
   } catch (error) {

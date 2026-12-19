@@ -10,7 +10,7 @@ export async function GET() {
     const authResult = await requireAuth();
     if (authResult.response) return authResult.response;
 
-    const sections = await getSections();
+    const sections = await getSections(authResult.userId);
     return NextResponse.json(sections);
   } catch (error) {
     return handleApiError(error, 'Failed to fetch sections');
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     };
 
-    await createSectionInDb(section);
+    await createSectionInDb(authResult.userId, section);
 
     return NextResponse.json(section, { status: 201 });
   } catch (error) {

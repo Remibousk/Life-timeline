@@ -25,8 +25,13 @@ import {
   startOfDay,
   endOfDay,
 } from 'date-fns';
-import { CalendarEvent } from '@/lib/google-calendar';
+import type { CalendarEvent } from '@/types/calendar';
 import { Task } from '@/types/goals';
+import {
+  toDateKey,
+  parseLocalDate,
+  exclusiveToInclusiveEndDate,
+} from '@/lib/dates';
 
 type ViewMode = 'month' | 'week' | 'day';
 
@@ -49,6 +54,9 @@ export function CalendarView() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [googleEvents, setGoogleEvents] = useState<CalendarEvent[]>([]);
+  const [syncedTaskIds, setSyncedTaskIds] = useState<Set<string>>(() => new Set());
+  const [syncedPairs, setSyncedPairs] = useState<{ taskId: string; googleEventId: string }[]>([]);
+  const [fetchNonce, setFetchNonce] = useState(0);
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
@@ -75,17 +83,20 @@ export function CalendarView() {
   }, [currentDate, viewMode]);
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchGoogleEvents = async () => {
       setIsLoadingEvents(true);
       setGoogleError(null);
-      
+
       try {
         const response = await fetch(
-          `/api/calendar/events?timeMin=${viewStart.toISOString()}&timeMax=${viewEnd.toISOString()}`
+          `/api/calendar/events?timeMin=${encodeURIComponent(viewStart.toISOString())}&timeMax=${encodeURIComponent(viewEnd.toISOString())}`,
+          { signal: controller.signal }
         );
-        
+
         if (!response.ok) {
-          const data = await response.json();
+          const data = await response.json().catch(() => ({}));
           if (response.status === 403) {
             setGoogleError(data.error || 'Google account not connected');
           } else if (response.status === 401) {
@@ -96,56 +107,84 @@ export function CalendarView() {
           setGoogleEvents([]);
           return;
         }
-        
+
         const data = await response.json();
         setGoogleEvents(data.events || []);
+        setSyncedTaskIds(new Set(data.syncedTaskIds || []));
+        setSyncedPairs(Array.isArray(data.syncedPairs) ? data.syncedPairs : []);
       } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
         console.error('Failed to fetch Google Calendar events:', error);
         setGoogleError('Failed to load Google Calendar events');
         setGoogleEvents([]);
       } finally {
-        setIsLoadingEvents(false);
+        if (!controller.signal.aborted) {
+          setIsLoadingEvents(false);
+        }
       }
     };
 
     fetchGoogleEvents();
-  }, [viewStart, viewEnd]);
+    return () => controller.abort();
+  }, [viewStart, viewEnd, fetchNonce]);
 
   const calendarItems = useMemo((): CalendarItem[] => {
     const tasks = getRootTasks();
     const items: CalendarItem[] = [];
 
-    tasks.forEach(task => {
+    const renderedTaskIds = new Set<string>();
+
+    tasks.forEach((task) => {
       if (!task.startDate && !task.targetDate) return;
       if (task.completed) return;
 
-      const start = task.startDate ? parseISO(task.startDate) : parseISO(task.targetDate!);
-      const end = task.targetDate ? parseISO(task.targetDate) : start;
+      const start = parseLocalDate(task.startDate ?? task.targetDate);
+      const end = parseLocalDate(task.targetDate ?? task.startDate);
+      if (!start || !end) return;
+
+      renderedTaskIds.add(task.id);
+      const isSynced = syncedTaskIds.has(task.id);
 
       items.push({
         id: `task-${task.id}`,
         title: task.title,
-        start,
-        end,
+        start: startOfDay(start),
+        end: endOfDay(end < start ? start : end),
         allDay: true,
         color: task.color,
-        source: 'local',
+        source: isSynced ? 'synced' : 'local',
         originalTask: task,
       });
     });
 
-    googleEvents.forEach(event => {
-      const isAllDay = !!event.start.date && !event.start.dateTime;
-      const start = event.start.dateTime 
-        ? parseISO(event.start.dateTime)
-        : event.start.date 
-          ? parseISO(event.start.date)
-          : new Date();
-      const end = event.end.dateTime 
-        ? parseISO(event.end.dateTime)
-        : event.end.date 
-          ? parseISO(event.end.date)
-          : start;
+    // Only suppress Google events whose mapped task is actually rendered on this calendar
+    const hiddenGoogleEventIds = new Set(
+      syncedPairs
+        .filter((pair) => renderedTaskIds.has(pair.taskId))
+        .map((pair) => pair.googleEventId)
+    );
+
+    googleEvents.forEach((event) => {
+      if (hiddenGoogleEventIds.has(event.id)) return;
+
+      const isAllDay = Boolean(event.start.date && !event.start.dateTime);
+      let start: Date;
+      let end: Date;
+
+      if (isAllDay && event.start.date) {
+        const startKey = toDateKey(event.start.date)!;
+        const rawEndKey = toDateKey(event.end.date) ?? startKey;
+        const inclusiveEndKey = exclusiveToInclusiveEndDate(startKey, rawEndKey);
+        start = startOfDay(parseLocalDate(startKey) ?? new Date());
+        end = endOfDay(parseLocalDate(inclusiveEndKey) ?? start);
+      } else {
+        start = event.start.dateTime
+          ? parseISO(event.start.dateTime)
+          : parseLocalDate(event.start.date) ?? new Date();
+        end = event.end.dateTime
+          ? parseISO(event.end.dateTime)
+          : parseLocalDate(event.end.date) ?? start;
+      }
 
       items.push({
         id: `google-${event.id}`,
@@ -159,7 +198,7 @@ export function CalendarView() {
     });
 
     return items;
-  }, [getRootTasks, googleEvents]);
+  }, [getRootTasks, googleEvents, syncedTaskIds, syncedPairs]);
 
   const getItemsForDay = useCallback((day: Date): CalendarItem[] => {
     return calendarItems.filter(item => {
@@ -184,12 +223,12 @@ export function CalendarView() {
   };
 
   const handleDayClick = (day: Date) => {
-    openAddEventModal(null, false, day.toISOString());
+    openAddEventModal(null, false, toDateKey(day) ?? undefined);
   };
 
   const handleEventClick = (e: React.MouseEvent, item: CalendarItem) => {
     e.stopPropagation();
-    if (item.source === 'local' && item.originalTask) {
+    if ((item.source === 'local' || item.source === 'synced') && item.originalTask) {
       selectTask(item.originalTask.id);
       openEventFullScreen(item.originalTask.id);
     }
@@ -270,7 +309,15 @@ export function CalendarView() {
         {viewMode === 'day' && <DayView day={currentDate} items={getItemsForDay(currentDate)} onDayClick={handleDayClick} onEventClick={handleEventClick} />}
       </div>
 
-      <SyncModal isOpen={isSyncModalOpen} onClose={() => { setIsSyncModalOpen(false); setCurrentDate(new Date(currentDate)); }} />
+      <SyncModal
+        isOpen={isSyncModalOpen}
+        onClose={(didSync) => {
+          setIsSyncModalOpen(false);
+          if (didSync) {
+            setFetchNonce((n) => n + 1);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { Task, Section } from '@/types/goals';
+import type { SyncPushResponse, SyncPullResponse } from '@/types/calendar';
 import { TaskInput, TaskUpdate, SectionInput, SectionUpdate } from './schemas';
 
 class ApiError extends Error {
@@ -111,22 +112,22 @@ export const sectionsApi = {
 };
 
 export const syncApi = {
-  async pushToGoogle(taskIds: string[]): Promise<{ message: string; results: { taskId: string; success: boolean; googleEventId?: string; error?: string }[] }> {
+  async pushToGoogle(taskIds: string[]): Promise<SyncPushResponse> {
     const response = await fetch('/api/sync/push', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ taskIds }),
     });
-    return handleResponse(response);
+    return handleResponse<SyncPushResponse>(response);
   },
 
-  async pullFromGoogle(timeMin: string, timeMax: string): Promise<{ message: string; newTasksCount: number; skippedCount: number }> {
+  async pullFromGoogle(timeMin: string, timeMax: string): Promise<SyncPullResponse> {
     const response = await fetch('/api/sync/pull', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ timeMin, timeMax }),
     });
-    return handleResponse(response);
+    return handleResponse<SyncPullResponse>(response);
   },
 };
 

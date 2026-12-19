@@ -18,34 +18,35 @@ export interface CalendarSyncDoc {
 export async function getSyncMappings(clerkUserId: string): Promise<CalendarSyncDoc[]> {
   const db = await getDatabase();
   const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
-  
+
   return collection.find({ clerkUserId }).toArray();
+}
+
+/**
+ * Get sync mappings for a batch of task IDs
+ */
+export async function getSyncMappingsByTaskIds(
+  clerkUserId: string,
+  taskIds: string[]
+): Promise<CalendarSyncDoc[]> {
+  if (taskIds.length === 0) return [];
+  const db = await getDatabase();
+  const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
+
+  return collection.find({ clerkUserId, taskId: { $in: taskIds } }).toArray();
 }
 
 /**
  * Get sync mapping by task ID
  */
 export async function getSyncMappingByTaskId(
-  clerkUserId: string, 
+  clerkUserId: string,
   taskId: string
 ): Promise<CalendarSyncDoc | null> {
   const db = await getDatabase();
   const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
-  
-  return collection.findOne({ clerkUserId, taskId });
-}
 
-/**
- * Get sync mapping by Google event ID
- */
-export async function getSyncMappingByGoogleEventId(
-  clerkUserId: string, 
-  googleEventId: string
-): Promise<CalendarSyncDoc | null> {
-  const db = await getDatabase();
-  const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
-  
-  return collection.findOne({ clerkUserId, googleEventId });
+  return collection.findOne({ clerkUserId, taskId });
 }
 
 /**
@@ -56,9 +57,9 @@ export async function createSyncMapping(
 ): Promise<CalendarSyncDoc> {
   const db = await getDatabase();
   const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
-  
+
   const result = await collection.insertOne(mapping as CalendarSyncDoc);
-  
+
   return {
     ...mapping,
     _id: result.insertedId,
@@ -66,24 +67,36 @@ export async function createSyncMapping(
 }
 
 /**
- * Update sync mapping timestamps
+ * Bulk-create sync mappings
+ */
+export async function createSyncMappingsBulk(
+  mappings: Omit<CalendarSyncDoc, '_id'>[]
+): Promise<void> {
+  if (mappings.length === 0) return;
+  const db = await getDatabase();
+  const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
+
+  await collection.insertMany(mappings as CalendarSyncDoc[], { ordered: false });
+}
+
+/**
+ * Update sync mapping fields
  */
 export async function updateSyncMapping(
   clerkUserId: string,
   taskId: string,
-  updates: Partial<Pick<CalendarSyncDoc, 'lastSynced' | 'lastLocalUpdate' | 'lastGoogleUpdate'>>
+  updates: Partial<
+    Pick<CalendarSyncDoc, 'googleEventId' | 'lastSynced' | 'lastLocalUpdate' | 'lastGoogleUpdate'>
+  >
 ): Promise<void> {
   const db = await getDatabase();
   const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
-  
-  await collection.updateOne(
-    { clerkUserId, taskId },
-    { $set: updates }
-  );
+
+  await collection.updateOne({ clerkUserId, taskId }, { $set: updates });
 }
 
 /**
- * Delete sync mapping
+ * Delete sync mapping by task ID
  */
 export async function deleteSyncMapping(
   clerkUserId: string,
@@ -91,19 +104,20 @@ export async function deleteSyncMapping(
 ): Promise<void> {
   const db = await getDatabase();
   const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
-  
+
   await collection.deleteOne({ clerkUserId, taskId });
 }
 
 /**
- * Delete sync mapping by Google event ID
+ * Delete sync mappings for multiple task IDs
  */
-export async function deleteSyncMappingByGoogleEventId(
+export async function deleteSyncMappingsByTaskIds(
   clerkUserId: string,
-  googleEventId: string
+  taskIds: string[]
 ): Promise<void> {
+  if (taskIds.length === 0) return;
   const db = await getDatabase();
   const collection = db.collection<CalendarSyncDoc>(COLLECTIONS.CALENDAR_SYNC);
-  
-  await collection.deleteOne({ clerkUserId, googleEventId });
+
+  await collection.deleteMany({ clerkUserId, taskId: { $in: taskIds } });
 }
