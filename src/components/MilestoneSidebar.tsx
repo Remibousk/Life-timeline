@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Plus, CheckCircle2, Circle, Calendar, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { Task } from "@/types/goals";
-import { tasksApi, ApiError } from "@/lib/api";
+import { useTimeline } from "@/contexts/TimelineContext";
+import { ApiError } from "@/lib/api";
+import { toDateKey, formatDisplayDate, isDateOverdue } from "@/lib/dates";
 import { Button } from "@/components/Button";
 import { DateInput } from "@/components/DateInput";
 
@@ -11,15 +13,14 @@ interface MilestoneSidebarProps {
   parentId: string;
   milestones: Task[];
   onMilestoneClick: (milestone: Task) => void;
-  onMilestoneCreated: () => void;
 }
 
 export function MilestoneSidebar({
   parentId,
   milestones,
   onMilestoneClick,
-  onMilestoneCreated,
 }: MilestoneSidebarProps) {
+  const { createTask } = useTimeline();
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDueDate, setNewDueDate] = useState("");
@@ -27,21 +28,14 @@ export function MilestoneSidebar({
   const [error, setError] = useState<string | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-  };
-
   const handleAddMilestone = async () => {
     if (!newTitle.trim()) {
       setError("Please enter a milestone title");
       return;
     }
 
-    if (!newDueDate) {
+    const dueKey = toDateKey(newDueDate);
+    if (!dueKey) {
       setError("Please select a due date");
       return;
     }
@@ -50,25 +44,22 @@ export function MilestoneSidebar({
     setIsSubmitting(true);
 
     try {
-      await tasksApi.create({
-        parentId: parentId,
+      await createTask({
+        parentId,
         title: newTitle.trim(),
         description: "",
-        targetDate: new Date(newDueDate).toISOString(),
+        targetDate: dueKey,
         completed: false,
         order: milestones.length,
         tags: [],
         dependencies: [],
-      } as any);
+      });
 
       setNewTitle("");
       setNewDueDate("");
       setIsAdding(false);
-      onMilestoneCreated();
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else if (err instanceof Error) {
+      if (err instanceof ApiError || err instanceof Error) {
         setError(err.message);
       } else {
         setError("Failed to create milestone");
@@ -85,17 +76,28 @@ export function MilestoneSidebar({
     setError(null);
   };
 
-  const sortedMilestones = [...milestones].sort((a, b) => {
-    if (a.completed && !b.completed) return 1;
-    if (!a.completed && b.completed) return -1;
-    const aDate = a.targetDate || a.createdAt;
-    const bDate = b.targetDate || b.createdAt;
-    return new Date(aDate).getTime() - new Date(bDate).getTime();
-  });
+  const sortedMilestones = useMemo(() => {
+    return [...milestones].sort((a, b) => {
+      if (a.completed && !b.completed) return 1;
+      if (!a.completed && b.completed) return -1;
+      const aKey = toDateKey(a.targetDate) ?? a.createdAt;
+      const bKey = toDateKey(b.targetDate) ?? b.createdAt;
+      return aKey.localeCompare(bKey);
+    });
+  }, [milestones]);
 
   return (
-    <div className={`flex flex-col h-full ${isCollapsed ? 'w-12' : 'w-[280px]'} transition-all duration-200`}>
-      <div className={`flex items-center justify-between px-4 py-3 border-b border-[var(--theme-border-neutral-default)] ${isCollapsed ? 'px-2' : ''}`}>
+    <aside
+      aria-label="Milestones"
+      className={`flex flex-col h-full border-l border-[var(--theme-border-neutral-default)] flex-shrink-0 ${
+        isCollapsed ? "w-12" : "w-[280px]"
+      } transition-[width] duration-200`}
+    >
+      <div
+        className={`flex items-center justify-between px-4 py-3 border-b border-[var(--theme-border-neutral-default)] ${
+          isCollapsed ? "px-2" : ""
+        }`}
+      >
         {!isCollapsed && (
           <>
             <h3 className="text-sm font-semibold text-[var(--theme-text-default)]">Milestones</h3>
@@ -105,10 +107,18 @@ export function MilestoneSidebar({
         <button
           type="button"
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`p-1 rounded hover:bg-[var(--theme-background-neutral-hover)] transition-colors ${isCollapsed ? 'mx-auto' : ''}`}
-          title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className={`p-1 rounded hover:bg-[var(--theme-background-neutral-hover)] transition-colors ${
+            isCollapsed ? "mx-auto" : ""
+          }`}
+          title={isCollapsed ? "Expand milestones" : "Collapse milestones"}
+          aria-label={isCollapsed ? "Expand milestones" : "Collapse milestones"}
+          aria-expanded={!isCollapsed}
         >
-          {isCollapsed ? <ChevronLeft size={16} className="text-[var(--theme-text-default)]" /> : <ChevronRight size={16} className="text-[var(--theme-text-default)]" />}
+          {isCollapsed ? (
+            <ChevronLeft size={16} className="text-[var(--theme-text-default)]" />
+          ) : (
+            <ChevronRight size={16} className="text-[var(--theme-text-default)]" />
+          )}
         </button>
       </div>
 
@@ -122,7 +132,8 @@ export function MilestoneSidebar({
             <div className="py-2">
               {sortedMilestones.map((milestone) => {
                 const isCompleted = milestone.completed;
-                const isOverdue = !isCompleted && milestone.targetDate && new Date(milestone.targetDate) < new Date();
+                const overdue = !isCompleted && isDateOverdue(milestone.targetDate);
+                const formattedDate = formatDisplayDate(milestone.targetDate, "MMM d");
 
                 return (
                   <button
@@ -132,17 +143,33 @@ export function MilestoneSidebar({
                     className="w-full px-4 py-2.5 flex items-start gap-3 hover:bg-[var(--theme-background-neutral-hover)] transition-colors text-left"
                   >
                     <div className="flex-shrink-0 mt-0.5">
-                      {isCompleted ? <CheckCircle2 size={16} className="text-emerald-500" /> : <Circle size={16} className="text-[var(--theme-text-low)]" />}
+                      {isCompleted ? (
+                        <CheckCircle2 size={16} className="text-emerald-500" />
+                      ) : (
+                        <Circle size={16} className="text-[var(--theme-text-low)]" />
+                      )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className={`text-sm font-medium truncate ${isCompleted ? "text-[var(--theme-text-low)] line-through" : "text-[var(--theme-text-default)]"}`}>
+                      <p
+                        className={`text-sm font-medium truncate ${
+                          isCompleted
+                            ? "text-[var(--theme-text-low)] line-through"
+                            : "text-[var(--theme-text-default)]"
+                        }`}
+                      >
                         {milestone.title}
                       </p>
-                      {milestone.targetDate && (
+                      {formattedDate && (
                         <div className="flex items-center gap-1.5 mt-1">
                           <Calendar size={12} className="text-[var(--theme-text-low)]" />
-                          <span className={`text-xs ${isOverdue ? "text-[var(--theme-text-danger)]" : "text-[var(--theme-text-low)]"}`}>
-                            {formatDate(milestone.targetDate)}
+                          <span
+                            className={`text-xs ${
+                              overdue
+                                ? "text-[var(--theme-text-danger)]"
+                                : "text-[var(--theme-text-low)]"
+                            }`}
+                          >
+                            {formattedDate}
                           </span>
                         </div>
                       )}
@@ -164,7 +191,10 @@ export function MilestoneSidebar({
                 className="w-full px-3 py-2 text-sm bg-[var(--theme-background-input-default)] border border-[var(--theme-border-neutral-default)] rounded-lg text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:outline-none focus:border-[var(--theme-border-neutral-high)]"
                 autoFocus
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAddMilestone(); }
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleAddMilestone();
+                  }
                   if (e.key === "Escape") handleCancel();
                 }}
               />
@@ -172,10 +202,26 @@ export function MilestoneSidebar({
                 <DateInput value={newDueDate} onChange={setNewDueDate} placeholder="Due date" />
               </div>
               <div className="flex items-center gap-2 mt-3">
-                <Button htmlType="button" variant="primary" size="small" onClick={handleAddMilestone} disabled={isSubmitting} className="flex-1">
+                <Button
+                  htmlType="button"
+                  variant="primary"
+                  size="small"
+                  onClick={handleAddMilestone}
+                  disabled={isSubmitting}
+                  className="flex-1"
+                >
                   {isSubmitting ? "Adding..." : "Add"}
                 </Button>
-                <Button htmlType="button" variant="secondary" size="small" onClick={handleCancel} disabled={isSubmitting} kind="icon-button" icon={<X size={14} />} aria-label="Cancel" />
+                <Button
+                  htmlType="button"
+                  variant="secondary"
+                  size="small"
+                  onClick={handleCancel}
+                  disabled={isSubmitting}
+                  kind="icon-button"
+                  icon={<X size={14} />}
+                  aria-label="Cancel"
+                />
               </div>
             </div>
           )}
@@ -194,6 +240,6 @@ export function MilestoneSidebar({
           )}
         </div>
       )}
-    </div>
+    </aside>
   );
 }
