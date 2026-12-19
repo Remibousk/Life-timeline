@@ -1,152 +1,450 @@
 import { promises as fs } from 'fs';
 import path from 'path';
+import { createHash, randomUUID } from 'crypto';
 import { Task, Section } from '@/types/goals';
+import { getDatabase, isMongoConfigured, COLLECTIONS } from './mongodb';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const TASKS_FILE = path.join(DATA_DIR, 'tasks.json');
-const SECTIONS_FILE = path.join(DATA_DIR, 'sections.json');
-
-async function ensureDataDir() {
-  try {
-    await fs.access(DATA_DIR);
-  } catch {
-    await fs.mkdir(DATA_DIR, { recursive: true });
+export class StorageValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StorageValidationError';
   }
 }
 
-async function ensureFile(filePath: string) {
+interface TaskDoc extends Task {
+  userId: string;
+}
+
+interface SectionDoc extends Section {
+  userId: string;
+}
+
+// ============ Local JSON Fallback Helpers (Locked & Atomic) ============
+
+let vercelTmpWarned = false;
+
+function getBaseDataDir(): string {
+  if (process.env.LIFE_TIMELINE_DATA_DIR) {
+    return process.env.LIFE_TIMELINE_DATA_DIR;
+  }
+  if (process.env.VERCEL) {
+    if (!vercelTmpWarned) {
+      vercelTmpWarned = true;
+      console.warn(
+        '[storage] MONGODB_URI is not set on Vercel; falling back to ephemeral /tmp storage. Configure MONGODB_URI for durable multi-user persistence.'
+      );
+    }
+    return path.join('/tmp', 'life-timeline-data');
+  }
+  return path.join(process.cwd(), 'data');
+}
+
+function getUserDataDir(userId: string): string {
+  const hash = createHash('sha256').update(userId).digest('hex').slice(0, 32);
+  return path.join(getBaseDataDir(), 'users', hash);
+}
+
+// In-process async mutex per lock key to prevent read-modify-write races
+const lockChains = new Map<string, Promise<unknown>>();
+
+async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = lockChains.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const next = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.then(() => next);
+  lockChains.set(key, chained);
+
+  await prev;
   try {
-    await fs.access(filePath);
-  } catch {
-    await fs.writeFile(filePath, JSON.stringify([], null, 2));
+    return await fn();
+  } finally {
+    release();
+    if (lockChains.get(key) === chained) {
+      lockChains.delete(key);
+    }
   }
 }
 
-// ============ Task Functions ============
-
-export async function getTasks(): Promise<Task[]> {
-  await ensureDataDir();
-  await ensureFile(TASKS_FILE);
-  const data = await fs.readFile(TASKS_FILE, 'utf-8');
-  return JSON.parse(data);
+async function readJsonArray<T>(filePath: string): Promise<T[]> {
+  try {
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return [];
+    }
+    throw err;
+  }
 }
 
-export async function getTaskById(id: string): Promise<Task | null> {
-  const tasks = await getTasks();
-  return tasks.find(t => t.id === id) || null;
+async function writeJsonAtomic<T>(filePath: string, data: T[]): Promise<void> {
+  const dir = path.dirname(filePath);
+  await fs.mkdir(dir, { recursive: true });
+  const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf-8');
+  await fs.rename(tempPath, filePath);
 }
 
-export async function saveTasks(tasks: Task[]): Promise<void> {
-  await ensureDataDir();
-  await fs.writeFile(TASKS_FILE, JSON.stringify(tasks, null, 2));
+function getUserTasksFile(userId: string): string {
+  return path.join(getUserDataDir(userId), 'tasks.json');
 }
 
-export async function createTask(task: Task): Promise<Task> {
-  const tasks = await getTasks();
-  tasks.push(task);
-  await saveTasks(tasks);
-  return task;
+function getUserSectionsFile(userId: string): string {
+  return path.join(getUserDataDir(userId), 'sections.json');
 }
 
-export async function updateTask(id: string, updates: Partial<Task>): Promise<Task | null> {
-  const tasks = await getTasks();
-  const index = tasks.findIndex(t => t.id === id);
-  if (index === -1) return null;
+// ============ Graph & Cascade Helpers ============
 
-  tasks[index] = { ...tasks[index], ...updates, updatedAt: new Date().toISOString() };
-  await saveTasks(tasks);
-  return tasks[index];
-}
-
-export async function deleteTask(id: string): Promise<boolean> {
-  const tasks = await getTasks();
-  if (!tasks.some(t => t.id === id)) return false;
-
-  const deletedIds = new Set<string>([id]);
+function collectDescendantIds(tasks: Task[], rootId: string): string[] {
+  const toDelete = new Set<string>([rootId]);
   let added = true;
   while (added) {
     added = false;
     for (const task of tasks) {
-      if (task.parentId && deletedIds.has(task.parentId) && !deletedIds.has(task.id)) {
-        deletedIds.add(task.id);
+      if (task.parentId && toDelete.has(task.parentId) && !toDelete.has(task.id)) {
+        toDelete.add(task.id);
         added = true;
       }
     }
   }
+  return Array.from(toDelete);
+}
 
+function assertNoParentCycle(tasks: Task[], taskId: string, newParentId: string | null | undefined) {
+  if (!newParentId) return;
+  if (newParentId === taskId) {
+    throw new StorageValidationError('A task cannot be its own parent');
+  }
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const visited = new Set<string>([taskId]);
+  let cursor: string | null | undefined = newParentId;
+  while (cursor) {
+    if (visited.has(cursor)) {
+      throw new StorageValidationError('Circular parent hierarchy is not allowed');
+    }
+    visited.add(cursor);
+    cursor = byId.get(cursor)?.parentId;
+  }
+}
+
+function assertNoDependencyCycle(tasks: Task[], taskId: string, newDependencies: string[] | undefined) {
+  if (!newDependencies || newDependencies.length === 0) return;
+  if (newDependencies.includes(taskId)) {
+    throw new StorageValidationError('A task cannot depend on itself');
+  }
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const visited = new Set<string>();
+  const stack = [...newDependencies];
+  while (stack.length > 0) {
+    const currentId = stack.pop()!;
+    if (currentId === taskId) {
+      throw new StorageValidationError('Circular task dependencies are not allowed');
+    }
+    if (visited.has(currentId)) continue;
+    visited.add(currentId);
+    const current = byId.get(currentId);
+    if (!current) continue;
+    for (const dep of current.dependencies) {
+      if (!visited.has(dep)) stack.push(dep);
+    }
+  }
+}
+
+function stripTaskMeta(doc: TaskDoc & { _id?: unknown }): Task {
+  const { _id: _mongoId, userId: _ownerId, ...task } = doc;
+  void _mongoId;
+  void _ownerId;
+  return task;
+}
+
+function stripSectionMeta(doc: SectionDoc & { _id?: unknown }): Section {
+  const { _id: _mongoId, userId: _ownerId, ...section } = doc;
+  void _mongoId;
+  void _ownerId;
+  return section;
+}
+
+// ============ Task Functions ============
+
+export async function getTasks(userId: string): Promise<Task[]> {
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    const docs = await db.collection<TaskDoc>(COLLECTIONS.TASKS).find({ userId }).toArray();
+    return docs.map(stripTaskMeta);
+  }
+
+  return withLock(`tasks:${userId}`, () => readJsonArray<Task>(getUserTasksFile(userId)));
+}
+
+export async function getTaskById(userId: string, id: string): Promise<Task | null> {
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    const doc = await db.collection<TaskDoc>(COLLECTIONS.TASKS).findOne({ userId, id });
+    return doc ? stripTaskMeta(doc) : null;
+  }
+
+  const tasks = await getTasks(userId);
+  return tasks.find((t) => t.id === id) || null;
+}
+
+export async function createTask(userId: string, task: Task): Promise<Task> {
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    if (task.parentId || task.dependencies.length > 0) {
+      const existing = await getTasks(userId);
+      assertNoParentCycle(existing, task.id, task.parentId);
+      assertNoDependencyCycle(existing, task.id, task.dependencies);
+    }
+    await db.collection<TaskDoc>(COLLECTIONS.TASKS).insertOne({ ...task, userId });
+    return task;
+  }
+
+  return withLock(`tasks:${userId}`, async () => {
+    const file = getUserTasksFile(userId);
+    const tasks = await readJsonArray<Task>(file);
+    assertNoParentCycle(tasks, task.id, task.parentId);
+    assertNoDependencyCycle(tasks, task.id, task.dependencies);
+    tasks.push(task);
+    await writeJsonAtomic(file, tasks);
+    return task;
+  });
+}
+
+export async function createTasksBulk(userId: string, newTasks: Task[]): Promise<Task[]> {
+  if (newTasks.length === 0) return [];
+
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    await db
+      .collection<TaskDoc>(COLLECTIONS.TASKS)
+      .insertMany(newTasks.map((t) => ({ ...t, userId })));
+    return newTasks;
+  }
+
+  return withLock(`tasks:${userId}`, async () => {
+    const file = getUserTasksFile(userId);
+    const tasks = await readJsonArray<Task>(file);
+    tasks.push(...newTasks);
+    await writeJsonAtomic(file, tasks);
+    return newTasks;
+  });
+}
+
+export async function updateTask(
+  userId: string,
+  id: string,
+  updates: Partial<Task>
+): Promise<Task | null> {
+  const safeUpdates = { ...updates };
+  delete safeUpdates.id;
+  delete safeUpdates.createdAt;
   const now = new Date().toISOString();
-  const filtered = tasks
-    .filter(t => !deletedIds.has(t.id))
-    .map(task => {
-      if (task.dependencies.some(depId => deletedIds.has(depId))) {
-        return {
-          ...task,
-          dependencies: task.dependencies.filter(depId => !deletedIds.has(depId)),
-          updatedAt: now,
-        };
-      }
-      return task;
-    });
 
-  await saveTasks(filtered);
-  return true;
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    const collection = db.collection<TaskDoc>(COLLECTIONS.TASKS);
+    const existingTasks =
+      safeUpdates.parentId !== undefined || safeUpdates.dependencies !== undefined
+        ? await getTasks(userId)
+        : null;
+
+    if (existingTasks) {
+      assertNoParentCycle(existingTasks, id, safeUpdates.parentId);
+      assertNoDependencyCycle(existingTasks, id, safeUpdates.dependencies);
+    }
+
+    const updated = await collection.findOneAndUpdate(
+      { userId, id },
+      { $set: { ...safeUpdates, updatedAt: now } },
+      { returnDocument: 'after' }
+    );
+    return updated ? stripTaskMeta(updated) : null;
+  }
+
+  return withLock(`tasks:${userId}`, async () => {
+    const file = getUserTasksFile(userId);
+    const tasks = await readJsonArray<Task>(file);
+    const index = tasks.findIndex((t) => t.id === id);
+    if (index === -1) return null;
+
+    assertNoParentCycle(tasks, id, safeUpdates.parentId);
+    assertNoDependencyCycle(tasks, id, safeUpdates.dependencies);
+
+    tasks[index] = { ...tasks[index], ...safeUpdates, updatedAt: now };
+    await writeJsonAtomic(file, tasks);
+    return tasks[index];
+  });
+}
+
+export async function deleteTask(
+  userId: string,
+  id: string
+): Promise<{ deleted: boolean; deletedIds: string[] }> {
+  const now = new Date().toISOString();
+
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    const collection = db.collection<TaskDoc>(COLLECTIONS.TASKS);
+    const allTasks = await getTasks(userId);
+    if (!allTasks.some((t) => t.id === id)) {
+      return { deleted: false, deletedIds: [] };
+    }
+
+    const deletedIds = collectDescendantIds(allTasks, id);
+    await collection.deleteMany({ userId, id: { $in: deletedIds } });
+    await collection.updateMany(
+      { userId, dependencies: { $in: deletedIds } },
+      {
+        $pull: { dependencies: { $in: deletedIds } },
+        $set: { updatedAt: now },
+      }
+    );
+    return { deleted: true, deletedIds };
+  }
+
+  return withLock(`tasks:${userId}`, async () => {
+    const file = getUserTasksFile(userId);
+    const tasks = await readJsonArray<Task>(file);
+    if (!tasks.some((t) => t.id === id)) {
+      return { deleted: false, deletedIds: [] };
+    }
+
+    const deletedIds = collectDescendantIds(tasks, id);
+    const deletedSet = new Set(deletedIds);
+    const remaining = tasks
+      .filter((t) => !deletedSet.has(t.id))
+      .map((task) => {
+        if (task.dependencies.some((depId) => deletedSet.has(depId))) {
+          return {
+            ...task,
+            dependencies: task.dependencies.filter((depId) => !deletedSet.has(depId)),
+            updatedAt: now,
+          };
+        }
+        return task;
+      });
+
+    await writeJsonAtomic(file, remaining);
+    return { deleted: true, deletedIds };
+  });
 }
 
 // ============ Section Functions ============
 
-export async function getSections(): Promise<Section[]> {
-  await ensureDataDir();
-  await ensureFile(SECTIONS_FILE);
-  const data = await fs.readFile(SECTIONS_FILE, 'utf-8');
-  return JSON.parse(data);
+export async function getSections(userId: string): Promise<Section[]> {
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    const docs = await db.collection<SectionDoc>(COLLECTIONS.SECTIONS).find({ userId }).toArray();
+    return docs.map(stripSectionMeta);
+  }
+
+  return withLock(`sections:${userId}`, () => readJsonArray<Section>(getUserSectionsFile(userId)));
 }
 
-export async function getSectionById(id: string): Promise<Section | null> {
-  const sections = await getSections();
-  return sections.find(s => s.id === id) || null;
+export async function getSectionById(userId: string, id: string): Promise<Section | null> {
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    const doc = await db.collection<SectionDoc>(COLLECTIONS.SECTIONS).findOne({ userId, id });
+    return doc ? stripSectionMeta(doc) : null;
+  }
+
+  const sections = await getSections(userId);
+  return sections.find((s) => s.id === id) || null;
 }
 
-export async function saveSections(sections: Section[]): Promise<void> {
-  await ensureDataDir();
-  await fs.writeFile(SECTIONS_FILE, JSON.stringify(sections, null, 2));
+export async function createSection(userId: string, section: Section): Promise<Section> {
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    await db.collection<SectionDoc>(COLLECTIONS.SECTIONS).insertOne({ ...section, userId });
+    return section;
+  }
+
+  return withLock(`sections:${userId}`, async () => {
+    const file = getUserSectionsFile(userId);
+    const sections = await readJsonArray<Section>(file);
+    sections.push(section);
+    await writeJsonAtomic(file, sections);
+    return section;
+  });
 }
 
-export async function createSection(section: Section): Promise<Section> {
-  const sections = await getSections();
-  sections.push(section);
-  await saveSections(sections);
-  return section;
+export async function updateSection(
+  userId: string,
+  id: string,
+  updates: Partial<Section>
+): Promise<Section | null> {
+  const safeUpdates = { ...updates };
+  delete safeUpdates.id;
+  delete safeUpdates.createdAt;
+  const now = new Date().toISOString();
+
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    const updated = await db.collection<SectionDoc>(COLLECTIONS.SECTIONS).findOneAndUpdate(
+      { userId, id },
+      { $set: { ...safeUpdates, updatedAt: now } },
+      { returnDocument: 'after' }
+    );
+    return updated ? stripSectionMeta(updated) : null;
+  }
+
+  return withLock(`sections:${userId}`, async () => {
+    const file = getUserSectionsFile(userId);
+    const sections = await readJsonArray<Section>(file);
+    const index = sections.findIndex((s) => s.id === id);
+    if (index === -1) return null;
+
+    sections[index] = { ...sections[index], ...safeUpdates, updatedAt: now };
+    await writeJsonAtomic(file, sections);
+    return sections[index];
+  });
 }
 
-export async function updateSection(id: string, updates: Partial<Section>): Promise<Section | null> {
-  const sections = await getSections();
-  const index = sections.findIndex(s => s.id === id);
-  if (index === -1) return null;
+export async function deleteSection(userId: string, id: string): Promise<boolean> {
+  const now = new Date().toISOString();
 
-  sections[index] = { ...sections[index], ...updates, updatedAt: new Date().toISOString() };
-  await saveSections(sections);
-  return sections[index];
-}
+  if (isMongoConfigured()) {
+    const db = await getDatabase();
+    const deleteResult = await db
+      .collection<SectionDoc>(COLLECTIONS.SECTIONS)
+      .deleteOne({ userId, id });
+    if (deleteResult.deletedCount === 0) return false;
 
-export async function deleteSection(id: string): Promise<boolean> {
-  const sections = await getSections();
-  const filtered = sections.filter(s => s.id !== id);
-  if (filtered.length === sections.length) return false;
-  
-  await saveSections(filtered);
-  
-  const tasks = await getTasks();
-  let needsSave = false;
-  for (const task of tasks) {
-    if (task.sectionId === id) {
-      task.sectionId = null;
-      task.updatedAt = new Date().toISOString();
-      needsSave = true;
+    await db
+      .collection<TaskDoc>(COLLECTIONS.TASKS)
+      .updateMany({ userId, sectionId: id }, { $set: { sectionId: null, updatedAt: now } });
+    return true;
+  }
+
+  const deleted = await withLock(`sections:${userId}`, async () => {
+    const file = getUserSectionsFile(userId);
+    const sections = await readJsonArray<Section>(file);
+    const filtered = sections.filter((s) => s.id !== id);
+    if (filtered.length === sections.length) return false;
+    await writeJsonAtomic(file, filtered);
+    return true;
+  });
+
+  if (!deleted) return false;
+
+  await withLock(`tasks:${userId}`, async () => {
+    const file = getUserTasksFile(userId);
+    const tasks = await readJsonArray<Task>(file);
+    let changed = false;
+    const updated = tasks.map((task) => {
+      if (task.sectionId === id) {
+        changed = true;
+        return { ...task, sectionId: null, updatedAt: now };
+      }
+      return task;
+    });
+    if (changed) {
+      await writeJsonAtomic(file, updated);
     }
-  }
-  if (needsSave) {
-    await saveTasks(tasks);
-  }
-  
+  });
+
   return true;
 }

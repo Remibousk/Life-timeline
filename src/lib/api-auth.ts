@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { z } from 'zod';
+import { StorageValidationError } from './storage';
 
 export type AuthResult =
   | { userId: string; response: null }
@@ -39,6 +40,10 @@ export function handleApiError(error: unknown, fallbackMessage: string): NextRes
       { error: 'Validation error', details: error.issues },
       { status: 400 }
     );
+  }
+
+  if (error instanceof StorageValidationError) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
   console.error(`${fallbackMessage}:`, error);

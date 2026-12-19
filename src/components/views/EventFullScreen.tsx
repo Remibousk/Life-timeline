@@ -27,6 +27,7 @@ import {
 } from "@/components/ColorPicker";
 import { syncApi, ApiError } from "@/lib/api";
 import { TaskUpdate } from "@/lib/schemas";
+import { toDateKey, addDaysToDateKey } from "@/lib/dates";
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { Task } from "@/types/goals";
 
@@ -44,11 +45,8 @@ function GoogleCalendarIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-function toIsoDateOrNull(dateStr: string): string | null {
-  if (!dateStr) return null;
-  const parsed = new Date(`${dateStr}T00:00:00.000Z`);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
+function toDateKeyOrNull(dateStr: string): string | null {
+  return toDateKey(dateStr);
 }
 
 function wouldCreateDependencyCycle(
@@ -284,8 +282,8 @@ function EventFullScreenContent({
         const payload: TaskUpdate = {
           title: trimmedTitle,
           description: draft.description.trim(),
-          startDate: toIsoDateOrNull(draft.startDate),
-          targetDate: draft.hasEndDate ? toIsoDateOrNull(draft.targetDate) : null,
+          startDate: toDateKeyOrNull(draft.startDate),
+          targetDate: draft.hasEndDate ? toDateKeyOrNull(draft.targetDate) : null,
           dependencies: nextDependencies,
           tags: draft.tags,
           googleCalendarSync: draft.syncToGoogle,
@@ -307,7 +305,7 @@ function EventFullScreenContent({
         const payload: TaskUpdate = {
           title: trimmedTitle,
           description: draft.description.trim(),
-          targetDate: toIsoDateOrNull(draft.targetDate),
+          targetDate: toDateKeyOrNull(draft.targetDate),
         };
         await updateTask(viewingEventId, payload);
       }
@@ -434,14 +432,14 @@ function EventFullScreenContent({
     setError(null);
     setIsSaving(true);
 
-    const now = new Date();
-    const defaultStart = now.toISOString();
-    const defaultTarget = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString();
+    const todayKey = toDateKey(new Date())!;
+    const defaultStart = todayKey;
+    const defaultTarget = addDaysToDateKey(todayKey, 90);
 
-    const resolvedStart = startDate ? toIsoDateOrNull(startDate) : defaultStart;
+    const resolvedStart = startDate ? toDateKeyOrNull(startDate) : defaultStart;
     const resolvedTarget = hasEndDate
       ? targetDate
-        ? toIsoDateOrNull(targetDate)
+        ? toDateKeyOrNull(targetDate)
         : defaultTarget
       : null;
 
@@ -565,7 +563,7 @@ function EventFullScreenContent({
         parentId: viewingEventId,
         title: newMilestoneTitle.trim(),
         description: "",
-        targetDate: toIsoDateOrNull(newMilestoneDate),
+        targetDate: toDateKeyOrNull(newMilestoneDate),
         completed: false,
         order: childTasks.length,
         tags: [],

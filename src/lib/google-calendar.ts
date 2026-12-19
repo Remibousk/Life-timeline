@@ -1,84 +1,14 @@
 import { google, calendar_v3 } from 'googleapis';
 import { auth, clerkClient } from '@clerk/nextjs/server';
+import type { CalendarEvent, CalendarEventInput } from '@/types/calendar';
 
-export interface CalendarEventInput {
-  summary: string;
-  description?: string;
-  start: {
-    dateTime?: string;
-    date?: string;
-    timeZone?: string;
-  };
-  end: {
-    dateTime?: string;
-    date?: string;
-    timeZone?: string;
-  };
-  colorId?: string;
-}
+export type { CalendarEvent, CalendarEventInput };
 
-export interface CalendarEvent {
-  id: string;
-  summary: string;
-  description?: string;
-  start: {
-    dateTime?: string;
-    date?: string;
-    timeZone?: string;
-  };
-  end: {
-    dateTime?: string;
-    date?: string;
-    timeZone?: string;
-  };
-  created: string;
-  updated: string;
-  colorId?: string;
-  htmlLink?: string;
-}
+const MAX_EVENT_PAGES = 10;
 
-/**
- * Get Google Calendar client using Clerk's stored OAuth token
- */
-export async function getCalendarClient(): Promise<calendar_v3.Calendar> {
-  const { userId } = await auth();
-  if (!userId) {
-    throw new Error('Not authenticated');
-  }
-
-  const client = await clerkClient();
-  const tokens = await client.users.getUserOauthAccessToken(userId, 'oauth_google');
-  const accessToken = tokens.data[0]?.token;
-  
-  if (!accessToken) {
-    throw new Error('No Google access token found. Please connect your Google account.');
-  }
-
-  const oauth2Client = new google.auth.OAuth2();
-  oauth2Client.setCredentials({ access_token: accessToken });
-
-  return google.calendar({ version: 'v3', auth: oauth2Client });
-}
-
-/**
- * List events from primary calendar within a date range
- */
-export async function listEvents(
-  calendarClient: calendar_v3.Calendar,
-  timeMin: string,
-  timeMax: string
-): Promise<CalendarEvent[]> {
-  const response = await calendarClient.events.list({
-    calendarId: 'primary',
-    timeMin,
-    timeMax,
-    singleEvents: true,
-    orderBy: 'startTime',
-    maxResults: 250,
-  });
-
-  return (response.data.items || []).map(event => ({
-    id: event.id!,
+function mapGoogleEvent(event: calendar_v3.Schema$Event): CalendarEvent {
+  return {
+    id: event.id || '',
     summary: event.summary || 'Untitled',
     description: event.description || undefined,
     start: {
@@ -95,11 +25,77 @@ export async function listEvents(
     updated: event.updated || new Date().toISOString(),
     colorId: event.colorId || undefined,
     htmlLink: event.htmlLink || undefined,
-  }));
+  };
+}
+
+export function isGoogleNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: number; status?: number; response?: { status?: number } };
+  const status = err.code ?? err.status ?? err.response?.status;
+  return status === 404 || status === 410;
 }
 
 /**
- * Get a single event by ID
+ * Get Google Calendar client using Clerk's stored OAuth token
+ */
+export async function getCalendarClient(): Promise<calendar_v3.Calendar> {
+  const { userId } = await auth();
+  if (!userId) {
+    throw new Error('Not authenticated');
+  }
+
+  const client = await clerkClient();
+  const tokens = await client.users.getUserOauthAccessToken(userId, 'google');
+  const accessToken = tokens.data[0]?.token;
+
+  if (!accessToken) {
+    throw new Error('No Google access token found. Please connect your Google account.');
+  }
+
+  const oauth2Client = new google.auth.OAuth2();
+  oauth2Client.setCredentials({ access_token: accessToken });
+
+  return google.calendar({ version: 'v3', auth: oauth2Client });
+}
+
+/**
+ * List events from primary calendar within a date range (with pagination)
+ */
+export async function listEvents(
+  calendarClient: calendar_v3.Calendar,
+  timeMin: string,
+  timeMax: string
+): Promise<CalendarEvent[]> {
+  const allEvents: CalendarEvent[] = [];
+  let pageToken: string | undefined;
+
+  for (let page = 0; page < MAX_EVENT_PAGES; page++) {
+    const response = await calendarClient.events.list({
+      calendarId: 'primary',
+      timeMin,
+      timeMax,
+      singleEvents: true,
+      orderBy: 'startTime',
+      maxResults: 250,
+      pageToken,
+    });
+
+    const items = response.data.items || [];
+    for (const item of items) {
+      if (item.id) {
+        allEvents.push(mapGoogleEvent(item));
+      }
+    }
+
+    pageToken = response.data.nextPageToken || undefined;
+    if (!pageToken) break;
+  }
+
+  return allEvents;
+}
+
+/**
+ * Get a single event by ID (returns null only for 404/410; rethrows auth/server errors)
  */
 export async function getEvent(
   calendarClient: calendar_v3.Calendar,
@@ -110,29 +106,12 @@ export async function getEvent(
       calendarId: 'primary',
       eventId,
     });
-
-    const event = response.data;
-    return {
-      id: event.id!,
-      summary: event.summary || 'Untitled',
-      description: event.description || undefined,
-      start: {
-        dateTime: event.start?.dateTime || undefined,
-        date: event.start?.date || undefined,
-        timeZone: event.start?.timeZone || undefined,
-      },
-      end: {
-        dateTime: event.end?.dateTime || undefined,
-        date: event.end?.date || undefined,
-        timeZone: event.end?.timeZone || undefined,
-      },
-      created: event.created || new Date().toISOString(),
-      updated: event.updated || new Date().toISOString(),
-      colorId: event.colorId || undefined,
-      htmlLink: event.htmlLink || undefined,
-    };
-  } catch {
-    return null;
+    return mapGoogleEvent(response.data);
+  } catch (error) {
+    if (isGoogleNotFoundError(error)) {
+      return null;
+    }
+    throw error;
   }
 }
 
@@ -147,27 +126,7 @@ export async function createEvent(
     calendarId: 'primary',
     requestBody: event,
   });
-
-  const created = response.data;
-  return {
-    id: created.id!,
-    summary: created.summary || 'Untitled',
-    description: created.description || undefined,
-    start: {
-      dateTime: created.start?.dateTime || undefined,
-      date: created.start?.date || undefined,
-      timeZone: created.start?.timeZone || undefined,
-    },
-    end: {
-      dateTime: created.end?.dateTime || undefined,
-      date: created.end?.date || undefined,
-      timeZone: created.end?.timeZone || undefined,
-    },
-    created: created.created || new Date().toISOString(),
-    updated: created.updated || new Date().toISOString(),
-    colorId: created.colorId || undefined,
-    htmlLink: created.htmlLink || undefined,
-  };
+  return mapGoogleEvent(response.data);
 }
 
 /**
@@ -183,27 +142,7 @@ export async function updateEvent(
     eventId,
     requestBody: event,
   });
-
-  const updated = response.data;
-  return {
-    id: updated.id!,
-    summary: updated.summary || 'Untitled',
-    description: updated.description || undefined,
-    start: {
-      dateTime: updated.start?.dateTime || undefined,
-      date: updated.start?.date || undefined,
-      timeZone: updated.start?.timeZone || undefined,
-    },
-    end: {
-      dateTime: updated.end?.dateTime || undefined,
-      date: updated.end?.date || undefined,
-      timeZone: updated.end?.timeZone || undefined,
-    },
-    created: updated.created || new Date().toISOString(),
-    updated: updated.updated || new Date().toISOString(),
-    colorId: updated.colorId || undefined,
-    htmlLink: updated.htmlLink || undefined,
-  };
+  return mapGoogleEvent(response.data);
 }
 
 /**
