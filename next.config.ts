@@ -1,5 +1,10 @@
 import type { NextConfig } from "next";
 
+const devConnectSrc =
+  process.env.NODE_ENV === "development"
+    ? ` ${process.env.NEXT_PUBLIC_AGENTATION_ENDPOINT || "http://localhost:4747"}`
+    : "";
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -16,7 +21,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://img.clerk.com https://images.clerk.dev https://*.googleusercontent.com",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://clerk-telemetry.com",
+      `connect-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://clerk-telemetry.com${devConnectSrc}`,
       "frame-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://challenges.cloudflare.com",
       "worker-src 'self' blob:",
       "frame-ancestors 'self'",
