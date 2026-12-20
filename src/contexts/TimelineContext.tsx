@@ -15,7 +15,7 @@ import { Task, Section, TaskWithChildren } from '@/types/goals';
 import { TaskInput, TaskUpdate, SectionInput, SectionUpdate } from '@/lib/schemas';
 import { tasksApi, sectionsApi, ApiError } from '@/lib/api';
 
-interface TimelineState {
+export interface TimelineState {
   tasks: Task[];
   sections: Section[];
   loading: boolean;
@@ -23,7 +23,7 @@ interface TimelineState {
   error: string | null;
 }
 
-type TimelineAction =
+export type TimelineAction =
   | { type: 'SET_TASKS'; payload: Task[] }
   | { type: 'SET_SECTIONS'; payload: Section[] }
   | { type: 'ADD_TASK'; payload: Task }
@@ -36,7 +36,7 @@ type TimelineAction =
   | { type: 'SET_REFRESHING'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null };
 
-interface TimelineContextType extends TimelineState {
+export interface TimelineContextType extends TimelineState {
   dispatch: React.Dispatch<TimelineAction>;
   refreshData: () => Promise<void>;
 
@@ -61,7 +61,7 @@ interface TimelineContextType extends TimelineState {
   getSectionById: (id: string) => Section | undefined;
 }
 
-const TimelineContext = createContext<TimelineContextType | undefined>(undefined);
+export const TimelineContext = createContext<TimelineContextType | undefined>(undefined);
 
 function collectDescendantIds(tasks: Task[], rootId: string): Set<string> {
   const toDelete = new Set<string>([rootId]);

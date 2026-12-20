@@ -1,6 +1,7 @@
 import type { Preview, ReactRenderer } from '@storybook/nextjs-vite';
 import type { DecoratorFunction } from 'storybook/internal/types';
 import React, { useEffect } from 'react';
+import { TooltipProvider } from '@remos/ui';
 import { THEME_STORAGE_KEY, THEME_VARS_CACHE_KEY } from '@remos/ui/theme/script';
 import '../src/app/globals.css';
 import { ThemeProvider } from '../src/contexts/ThemeContext';
@@ -8,9 +9,11 @@ import { LIFE_DEFAULT_THEME } from '../src/lib/theme';
 
 function ThemeWrapper({
   theme,
+  isFullscreen,
   children,
 }: {
   theme: string;
+  isFullscreen: boolean;
   children: React.ReactNode;
 }) {
   // Remos prioritizes stored themes over defaultTheme. Clear any theme saved
@@ -35,27 +38,32 @@ function ThemeWrapper({
       defaultTheme: { ...LIFE_DEFAULT_THEME, mode: theme === 'dark' ? 'dark' : 'light' },
     },
     React.createElement(
-      'div',
-      {
-        style: {
-          padding: '2rem',
-          backgroundColor: 'var(--theme-elevation-default)',
-          minHeight: '100vh',
-          transition: 'background-color 0.2s ease',
+      TooltipProvider,
+      { delayDuration: 200 },
+      React.createElement(
+        'div',
+        {
+          style: {
+            padding: isFullscreen ? 0 : '2rem',
+            backgroundColor: 'var(--bg-surface)',
+            color: 'var(--text-primary)',
+            minHeight: '100vh',
+            transition: 'background-color 0.2s ease',
+          },
         },
-      },
-      children
+        children
+      )
     )
   );
 }
 
-// Theme decorator that sets the theme on the document root
 const withTheme: DecoratorFunction<ReactRenderer> = (Story, context) => {
   const theme = context.globals.theme || 'light';
+  const isFullscreen = context.parameters?.layout === 'fullscreen';
 
   return React.createElement(
     ThemeWrapper,
-    { theme },
+    { theme, isFullscreen },
     React.createElement(Story)
   );
 };
@@ -69,18 +77,15 @@ const preview: Preview = {
       },
     },
     a11y: {
-      // 'todo' - show a11y violations in the test UI only
-      // 'error' - fail CI on a11y violations
-      // 'off' - skip a11y checks entirely
       test: 'todo',
     },
     backgrounds: {
-      disable: true, // We use the theme system instead
+      disable: true, // We use the Remos theme toolbar instead
     },
   },
   globalTypes: {
     theme: {
-      description: 'Global theme for components',
+      description: 'Global Remos theme mode for components',
       toolbar: {
         title: 'Theme',
         icon: 'circlehollow',

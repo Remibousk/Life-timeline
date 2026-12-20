@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback, useMemo, ReactNode } from 'react';
 
-interface UIState {
+export interface UIState {
   selectedTaskId: string | null;
   viewingEventId: string | null;
   parentEventId: string | null;
@@ -12,7 +12,7 @@ interface UIState {
   defaultDate: string | null;
 }
 
-interface UIContextType extends UIState {
+export interface UIContextType extends UIState {
   openAddEventModal: (
     sectionId?: string | null,
     isSection?: boolean,
@@ -25,7 +25,7 @@ interface UIContextType extends UIState {
   selectTask: (taskId: string | null) => void;
 }
 
-const UIContext = createContext<UIContextType | undefined>(undefined);
+export const UIContext = createContext<UIContextType | undefined>(undefined);
 
 export function UIProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<UIState>({
