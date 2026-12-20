@@ -43,3 +43,22 @@ export function matchesTaskFilters(task: Task, filters: FilterState): boolean {
 
   return true;
 }
+
+/** Select value meaning "no section filter" (Radix Select disallows empty values). */
+export const ALL_SECTIONS_VALUE = '__all__';
+/** Select value meaning "only tasks without a section". */
+export const UNSECTIONED_VALUE = '__unsectioned__';
+
+/** Maps `FilterState.sectionId` (undefined = all, null = unsectioned) to a Select value. */
+export function sectionFilterToSelectValue(sectionId: FilterState['sectionId']): string {
+  if (sectionId === undefined) return ALL_SECTIONS_VALUE;
+  if (sectionId === null) return UNSECTIONED_VALUE;
+  return sectionId;
+}
+
+/** Inverse of {@link sectionFilterToSelectValue}. */
+export function selectValueToSectionFilter(value: string): FilterState['sectionId'] {
+  if (value === ALL_SECTIONS_VALUE) return undefined;
+  if (value === UNSECTIONED_VALUE) return null;
+  return value;
+}

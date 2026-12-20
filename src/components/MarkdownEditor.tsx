@@ -19,6 +19,8 @@ import {
   Quote,
   Code2,
 } from "lucide-react";
+import { Button, IconButton, Input, Separator, Tooltip } from "@remos/ui";
+import { localEscapeProps } from "@/lib/dialog";
 
 interface MarkdownEditorProps {
   value: string;
@@ -54,7 +56,7 @@ export function MarkdownEditor({
         openOnClick: false,
         protocols: ["http", "https", "mailto"],
         HTMLAttributes: {
-          class: "text-[var(--theme-text-brand)] underline cursor-pointer",
+          class: "text-[var(--text-accent)] underline cursor-pointer",
           rel: "noopener noreferrer nofollow",
         },
       }),
@@ -137,7 +139,7 @@ export function MarkdownEditor({
   return (
     <div className={`markdown-editor flex flex-col h-full ${className}`}>
       {/* Toolbar */}
-      <div className="flex items-center gap-0.5 pb-2 mb-2 border-b border-[var(--theme-border-neutral-default)] flex-wrap">
+      <div role="toolbar" aria-label="Formatting" className="mb-2 flex flex-wrap items-center gap-0.5 border-b border-subtle pb-2">
         <ToolbarButton
           onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
           isActive={editor.isActive("heading", { level: 1 })}
@@ -152,7 +154,7 @@ export function MarkdownEditor({
         >
           <Heading2 size={14} />
         </ToolbarButton>
-        <div className="w-px h-4 bg-[var(--theme-border-neutral-default)] mx-1" />
+        <Separator orientation="vertical" className="mx-1 h-4" />
         <ToolbarButton
           onClick={() => editor.chain().focus().toggleBold().run()}
           isActive={editor.isActive("bold")}
@@ -181,7 +183,7 @@ export function MarkdownEditor({
         >
           <Code size={14} />
         </ToolbarButton>
-        <div className="w-px h-4 bg-[var(--theme-border-neutral-default)] mx-1" />
+        <Separator orientation="vertical" className="mx-1 h-4" />
         <ToolbarButton
           onClick={() => editor.chain().focus().toggleBulletList().run()}
           isActive={editor.isActive("bulletList")}
@@ -210,7 +212,7 @@ export function MarkdownEditor({
         >
           <Code2 size={14} />
         </ToolbarButton>
-        <div className="w-px h-4 bg-[var(--theme-border-neutral-default)] mx-1" />
+        <Separator orientation="vertical" className="mx-1 h-4" />
         <ToolbarButton
           onClick={openLinkEditor}
           isActive={editor.isActive("link") || isLinkInputOpen}
@@ -221,9 +223,13 @@ export function MarkdownEditor({
       </div>
 
       {isLinkInputOpen && (
-        <div className="mb-2 flex flex-col gap-1 rounded-lg border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-default)] p-2">
+        <div className="mb-2 flex flex-col gap-1 rounded-window border border-subtle bg-gray-a2 p-2">
           <div className="flex items-center gap-2">
-            <input
+            <Input
+              {...localEscapeProps}
+              size="sm"
+              wrapperClassName="flex-1"
+              invalid={Boolean(linkError)}
               type="url"
               value={linkUrl}
               onChange={(e) => {
@@ -245,35 +251,30 @@ export function MarkdownEditor({
               placeholder="https://example.com"
               aria-label="Link URL"
               autoFocus
-              className="flex-1 rounded-md border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-input-default)] px-2.5 py-1 text-xs text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:border-[var(--theme-border-brand)] focus:outline-none"
             />
-            <button
-              type="button"
-              onClick={applyLink}
-              className="rounded-md bg-[var(--theme-button-brand-default)] px-2.5 py-1 text-xs font-medium text-[var(--theme-button-brand-text)] hover:bg-[var(--theme-button-brand-hover)] transition-colors"
-            >
+            <Button size="sm" onClick={applyLink}>
               Apply
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setIsLinkInputOpen(false);
                 setLinkError(null);
               }}
-              className="rounded-md px-2 py-1 text-xs text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] transition-colors"
             >
               Cancel
-            </button>
+            </Button>
           </div>
           {linkError && (
-            <p className="text-xs text-[var(--theme-text-danger)]">{linkError}</p>
+            <p role="alert" className="text-xs text-danger-text">{linkError}</p>
           )}
         </div>
       )}
 
       <EditorContent
         editor={editor}
-        className="flex-1 min-h-0 overflow-auto text-sm text-[var(--theme-text-default)] leading-relaxed"
+        className="min-h-0 flex-1 overflow-auto text-sm leading-relaxed text-primary"
       />
       <style jsx global>{`
         .markdown-editor .tiptap {
@@ -312,20 +313,20 @@ export function MarkdownEditor({
           margin: 0.125rem 0;
         }
         .markdown-editor .tiptap blockquote {
-          border-left: 2px solid var(--theme-border-neutral-default);
+          border-left: 2px solid var(--border-default);
           padding-left: 0.75rem;
           margin: 0.5rem 0;
-          color: var(--theme-text-low);
+          color: var(--text-secondary);
           font-style: italic;
         }
         .markdown-editor .tiptap code {
-          background: var(--theme-background-neutral-hover);
+          background: var(--gray-a3);
           padding: 0.125rem 0.25rem;
           border-radius: 0.25rem;
           font-size: 0.75rem;
         }
         .markdown-editor .tiptap pre {
-          background: var(--theme-background-neutral-hover);
+          background: var(--gray-a3);
           padding: 0.5rem;
           border-radius: 0.25rem;
           margin: 0.5rem 0;
@@ -337,7 +338,7 @@ export function MarkdownEditor({
         }
         .markdown-editor .tiptap hr {
           border: none;
-          border-top: 1px solid var(--theme-border-neutral-default);
+          border-top: 1px solid var(--border-default);
           margin: 0.75rem 0;
         }
         .markdown-editor .tiptap strong {
@@ -348,13 +349,13 @@ export function MarkdownEditor({
         }
         .markdown-editor .tiptap p.is-editor-empty:first-child::before {
           content: attr(data-placeholder);
-          color: var(--theme-text-low);
+          color: var(--text-secondary);
           float: left;
           height: 0;
           pointer-events: none;
         }
         .markdown-editor .tiptap a {
-          color: var(--theme-text-brand);
+          color: var(--text-accent);
           text-decoration: underline;
           cursor: pointer;
         }
@@ -376,17 +377,17 @@ function ToolbarButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className={`p-1.5 rounded transition-colors ${
-        isActive
-          ? "bg-[var(--theme-background-neutral-hover)] text-[var(--theme-text-default)]"
-          : "text-[var(--theme-text-low)] hover:bg-[var(--theme-background-neutral-hover)] hover:text-[var(--theme-text-default)]"
-      }`}
-    >
-      {children}
-    </button>
+    <Tooltip content={title}>
+      <IconButton
+        variant="ghost"
+        size="sm"
+        pressed={isActive}
+        aria-label={title}
+        onClick={onClick}
+        className={isActive ? undefined : "text-secondary hover:text-primary"}
+      >
+        {children}
+      </IconButton>
+    </Tooltip>
   );
 }

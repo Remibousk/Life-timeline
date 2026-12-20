@@ -1,9 +1,7 @@
 @import "tailwindcss";
-/* Legacy LifeTimeline tokens (generated; retire with the view migration). */
-@import "./theme-tokens.css";
 /* Remos UI design system: tokens, `dark` variant, utilities, base layer. */
 @import "@remos/ui/styles.css";
-/* Re-points legacy `--theme-*` variables at Remos tokens. Must come last. */
+/* Legacy `--theme-*` aliases still read by the auth pages. Must come last. */
 @import "./remos-bridge.css";
 
 /* Let Tailwind generate the utilities used inside @remos/ui components. */

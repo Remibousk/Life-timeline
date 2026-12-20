@@ -4,8 +4,8 @@ import dynamic from 'next/dynamic';
 import { useView } from '@/contexts/ViewContext';
 import { useTimeline } from '@/contexts/TimelineContext';
 import { useUI } from '@/contexts/UIContext';
-import { Sidebar } from '@/components/Sidebar';
-import { MainContentArea } from '@/components/MainContentArea';
+import { Alert, AppMain, AppShell } from '@remos/ui';
+import { Sidebar, useSidebarCollapsed } from '@/components/Sidebar';
 import { FilterBar } from '@/components/FilterBar';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ViewLoadingSkeleton } from '@/components/LoadingState';
@@ -40,23 +40,31 @@ export default function Home() {
   const { loading, error } = useTimeline();
   const { isCreatingEvent, viewingEventId, closeEventFullScreen } = useUI();
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
+
   const isEventModalOpen = isCreatingEvent || Boolean(viewingEventId);
 
   return (
-    <div className="flex h-screen w-screen flex-row overflow-hidden bg-[var(--theme-elevation-default)] text-[var(--theme-text-default)]">
+    <AppShell
+      collapsed={sidebarCollapsed}
+      onCollapsedChange={setSidebarCollapsed}
+      className="h-dvh w-screen overflow-hidden"
+    >
       {/* Sidebar Navigation */}
       <Sidebar />
 
       {/* Main content */}
-      <MainContentArea className="flex flex-col overflow-hidden">
+      <AppMain>
         <FilterBar />
         <div className="flex-1 min-h-0 overflow-hidden">
           <ErrorBoundary key={currentView} fallbackTitle="Something went wrong in this view">
             {loading ? (
               <ViewLoadingSkeleton title="Loading workspace" />
             ) : error ? (
-              <div className="flex items-center justify-center h-64">
-                <div className="text-[var(--theme-text-danger)]">Error: {error}</div>
+              <div className="flex h-64 items-center justify-center p-6">
+                <Alert variant="danger" className="max-w-md">
+                  Error: {error}
+                </Alert>
               </div>
             ) : (
               <div className="h-full">
@@ -68,7 +76,7 @@ export default function Home() {
             )}
           </ErrorBoundary>
         </div>
-      </MainContentArea>
+      </AppMain>
 
       {/* Modals (code-split, only loaded when opened) */}
       {isEventModalOpen && (
@@ -81,6 +89,6 @@ export default function Home() {
           <EventFullScreen />
         </ErrorBoundary>
       )}
-    </div>
+    </AppShell>
   );
 }

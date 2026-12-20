@@ -1,7 +1,8 @@
 'use client';
 
 import { memo, RefObject } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { Badge, Button } from '@remos/ui';
 import type { FlattenedTask } from './timelineUtils';
 
 interface ThemeColorSet {
@@ -59,7 +60,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
 }: TimelineSidebarProps) {
   return (
     <div
-      className="flex-shrink-0 border-r border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] h-full"
+      className="h-full flex-shrink-0 border-r border-subtle bg-gray-2"
       style={{ width: `${leftPanelWidth}px` }}
     >
       <div
@@ -74,7 +75,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           style={{ height: `${contentHeight}px`, minHeight: '100%' }}
         >
           {flattenedTasks.length === 0 ? (
-            <div className="text-sm text-[var(--theme-text-low)] px-3 mt-2">
+            <div className="mt-2 px-3 text-sm text-secondary">
               No tasks yet.
             </div>
           ) : (
@@ -100,14 +101,13 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                   }}
                 >
                   <div
-                    className="h-full bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] border border-[var(--theme-border-neutral-default)] rounded-lg px-2 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                    className="flex h-full items-center gap-2 rounded border border-subtle bg-surface px-2 text-left transition-colors hover:bg-surface-hover"
                     style={{ marginLeft: `${indent}px` }}
-                    onClick={() => onSelectTask(task.id)}
                   >
                     <div className="relative w-4 h-4 flex-shrink-0">
                       <div
                         className={`absolute inset-0 rounded transition-opacity ${
-                          hasChildren ? 'group-hover/task:opacity-0' : ''
+                          hasChildren ? 'group-hover/task:opacity-0 group-focus-within/task:opacity-0' : ''
                         }`}
                         style={{ backgroundColor: themeColors.color }}
                       />
@@ -115,29 +115,36 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                         <button
                           type="button"
                           aria-label={isCollapsed ? 'Expand dependencies' : 'Collapse dependencies'}
+                          aria-expanded={!isCollapsed}
                           onClick={(e) => {
                             e.stopPropagation();
                             onToggleCollapse(task.id);
                           }}
-                          className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/task:opacity-100 transition-opacity text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)]"
+                          className="absolute inset-0 flex items-center justify-center rounded text-secondary opacity-0 transition-opacity hover:text-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus group-hover/task:opacity-100"
                         >
-                          {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                          {isCollapsed ? <ChevronRight aria-hidden size={14} /> : <ChevronDown aria-hidden size={14} />}
                         </button>
                       )}
                     </div>
-                    <p className="text-xs font-medium text-[var(--theme-text-default)] truncate">
-                      {task.title}
-                    </p>
-                    {childCount > 0 && !isCollapsed && (
-                      <span className="ml-auto text-[10px] tabular-nums text-[var(--theme-text-low)] flex-shrink-0">
-                        {completedChildCount}/{childCount}
+                    <button
+                      type="button"
+                      onClick={() => onSelectTask(task.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                      <span className="truncate text-xs font-medium text-primary">
+                        {task.title}
                       </span>
-                    )}
-                    {isCollapsed && hiddenDescendantCount > 0 && (
-                      <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-[var(--theme-background-neutral-hover)] text-[var(--theme-text-low)] flex-shrink-0">
-                        +{hiddenDescendantCount}
-                      </span>
-                    )}
+                      {childCount > 0 && !isCollapsed && (
+                        <span className="ml-auto flex-shrink-0 text-[10px] tabular-nums text-secondary">
+                          {completedChildCount}/{childCount}
+                        </span>
+                      )}
+                      {isCollapsed && hiddenDescendantCount > 0 && (
+                        <Badge variant="neutral" size="sm" className="ml-auto">
+                          +{hiddenDescendantCount}
+                        </Badge>
+                      )}
+                    </button>
                   </div>
                 </div>
               );
@@ -145,14 +152,10 @@ export const TimelineSidebar = memo(function TimelineSidebar({
           )}
 
           <div className="absolute px-3" style={{ top: `${addButtonTop}px` }}>
-            <button
-              type="button"
-              onClick={onAddEvent}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--theme-border-neutral-default)] px-2.5 py-1 text-xs font-medium text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)] hover:border-[var(--theme-border-neutral-high)] transition-colors"
-            >
-              <span className="text-sm leading-none">+</span>
-              <span>Add</span>
-            </button>
+            <Button variant="outline" size="sm" className="h-7 rounded-full px-2.5 text-xs" onClick={onAddEvent}>
+              <Plus aria-hidden className="size-3.5" />
+              Add
+            </Button>
           </div>
 
           {completedCount > 0 && (
@@ -167,7 +170,8 @@ export const TimelineSidebar = memo(function TimelineSidebar({
               <button
                 type="button"
                 onClick={onToggleCompletedLane}
-                className="w-full h-full px-2 flex items-center gap-2 text-left text-xs font-medium text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] transition-colors"
+                aria-expanded={isCompletedLaneExpanded}
+                className="flex h-full w-full items-center gap-2 rounded px-2 text-left text-xs font-medium text-secondary transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <div className="w-4 h-4 flex items-center justify-center">
                   {isCompletedLaneExpanded ? (
@@ -177,7 +181,7 @@ export const TimelineSidebar = memo(function TimelineSidebar({
                   )}
                 </div>
                 <span>Completed</span>
-                <span className="ml-auto text-[10px] text-[var(--theme-text-low)]">
+                <span className="ml-auto text-[10px] tabular-nums text-secondary">
                   {completedCount}
                 </span>
               </button>

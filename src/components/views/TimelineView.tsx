@@ -4,7 +4,7 @@ import { useMemo, useRef, useEffect, useState, useCallback, useLayoutEffect } fr
 import { useTimeline } from '@/contexts/TimelineContext';
 import { useUI } from '@/contexts/UIContext';
 import { useView } from '@/contexts/ViewContext';
-import { getThemeColorFromHex } from '@/components/ColorPicker';
+import { getThemeColorFromHex } from '@/lib/eventColors';
 import { toDateKey, formatDisplayDate } from '@/lib/dates';
 import { matchesTaskFilters } from '@/lib/filters';
 import {

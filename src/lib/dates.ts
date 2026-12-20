@@ -182,3 +182,35 @@ export function dateKeyToEndOfDayIso(dateKey: string): string | null {
   local.setHours(23, 59, 59, 999);
   return local.toISOString();
 }
+
+/** `{ from, to }` shape used by date-range pickers (matches Remos `DateRange`). */
+export interface LocalDateRange {
+  from?: Date;
+  to?: Date;
+}
+
+/**
+ * Builds a picker range from stored date keys. `to` is only set when the item
+ * has an end date. Returns null when neither end is set.
+ */
+export function dateKeysToRange(
+  startKey: string,
+  endKey: string,
+  includeEnd: boolean
+): LocalDateRange | null {
+  const from = parseLocalDate(startKey) ?? undefined;
+  const to = includeEnd ? parseLocalDate(endKey) ?? undefined : undefined;
+  if (!from && !to) return null;
+  return { from, to };
+}
+
+/** Inverse of {@link dateKeysToRange}: empty string means "not set". */
+export function rangeToDateKeys(
+  range: LocalDateRange | null | undefined,
+  includeEnd: boolean
+): { startKey: string; endKey: string } {
+  return {
+    startKey: toDateKey(range?.from) ?? '',
+    endKey: includeEnd ? toDateKey(range?.to) ?? '' : '',
+  };
+}
