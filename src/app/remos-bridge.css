@@ -1,126 +1,28 @@
 /*
- * Remos UI ⇄ LifeTimeline token bridge.
+ * Remos UI ⇄ LifeTimeline legacy token bridge.
  *
- * Existing screens still read LifeTimeline's legacy `--theme-*` variables
- * (generated into theme-tokens.css from Theme/*.tokens.json). Until each view
- * migrates to Remos utilities (`bg-surface`, `text-primary`, `border-subtle`…),
- * this file re-points every legacy variable at a Remos token, so the whole app
- * follows the active Remos theme (preset, accent, background, light/dark).
+ * Every app view now uses Remos components and utilities directly
+ * (`bg-surface`, `text-primary`, `border-subtle`…). The only remaining readers
+ * of LifeTimeline's old `--theme-*` variables are the login and sign-up pages
+ * (src/app/login, src/app/signup), which are being redesigned separately. This
+ * file keeps just the aliases those pages use, mapped onto Remos tokens so they
+ * follow the active Remos theme.
  *
- * Remos Tier 1 scales (`--gray-*`, `--accent-*`, `--red-*`…) are rewritten per
- * appearance at runtime, so a single block covers light and dark.
- *
- * The `[data-theme-appearance]` selector is set by Remos's pre-paint script
- * and ThemeProvider. Its specificity (0,2,0) ties with theme-tokens.css's
- * `:root[data-theme="dark"]` and prefers-color-scheme blocks; this file is
- * imported after it, so it wins.
- *
- * Delete this file together with theme-tokens.css once no view reads
- * `--theme-*` anymore.
+ * Delete this file once the auth pages stop reading `--theme-*`.
  */
 
-:root[data-theme-appearance] {
-  --color-background: var(--bg-desktop);
-  --color-foreground: var(--text-primary);
-
-  /* Surfaces, low → high. `default` is the page canvas. */
+:root {
   --theme-elevation-default: var(--gray-1);
   --theme-elevation-low: var(--gray-2);
-  --theme-elevation-medium: var(--gray-3);
-  --theme-elevation-high: var(--gray-4);
-  --theme-elevation-highest: var(--gray-5);
 
-  /* Text */
   --theme-text-high: var(--text-primary);
   --theme-text-default: var(--text-primary);
   --theme-text-low: var(--text-secondary);
-  --theme-text-disabled: var(--text-tertiary);
-  --theme-text-inverse: var(--text-inverse);
   --theme-text-brand: var(--text-accent);
-  --theme-text-danger: var(--danger-text);
-  --theme-text-warning: var(--warning-text);
-  --theme-text-success: var(--success-text);
-  --theme-text-white: #ffffff;
 
-  /* Backgrounds */
-  --theme-background-neutral-default: var(--bg-surface);
   --theme-background-neutral-hover: var(--bg-surface-hover);
-  --theme-background-neutral-pressed: var(--bg-surface-active);
-  --theme-background-neutral-lowest-default: var(--gray-1);
-  --theme-background-neutral-lowest-hover: var(--gray-2);
-  --theme-background-neutral-lowest-pressed: var(--gray-3);
-  --theme-background-brand-default: var(--accent-3);
-  --theme-background-brand-hover: var(--accent-4);
-  --theme-background-brand-pressed: var(--accent-5);
-  --theme-background-danger-default: var(--danger-bg);
-  --theme-background-warning-default: var(--warning-bg);
-  --theme-background-success-default: var(--success-bg);
-  --theme-background-disabled: var(--gray-3);
-  --theme-background-overlay: #000000;
   --theme-background-input-default: var(--input-bg);
-  --theme-background-input-hover: var(--input-bg-hover);
-  --theme-background-input-pressed: var(--input-bg);
-  --theme-background-accent-neutral-low: var(--gray-4);
-  --theme-background-accent-blue-low: var(--blue-3);
-  --theme-background-accent-purple-low: var(--category-purple-20);
 
-  /* Borders */
   --theme-border-neutral-low: var(--gray-a3);
-  --theme-border-neutral-medium: var(--border-subtle);
   --theme-border-neutral-default: var(--border-default);
-  --theme-border-neutral-high: var(--border-active);
-  --theme-border-neutral-highest: var(--gray-9);
-  --theme-border-brand: var(--border-focus);
-  --theme-border-danger: var(--danger-solid);
-  --theme-border-warning: var(--warning-solid);
-  --theme-border-success: var(--success-solid);
-  --theme-border-disabled: var(--gray-a4);
-
-  /* Icons */
-  --theme-icon-high: var(--icon-primary);
-  --theme-icon-default: var(--icon-primary);
-  --theme-icon-low: var(--icon-secondary);
-  --theme-icon-disabled: var(--icon-disabled);
-  --theme-icon-inverse: var(--icon-inverse);
-  --theme-icon-brand: var(--icon-accent);
-  --theme-icon-danger: var(--danger-text);
-  --theme-icon-warning: var(--warning-text);
-  --theme-icon-success: var(--success-text);
-  --theme-icon-white: #ffffff;
-
-  /* Buttons */
-  --theme-button-brand-default: var(--accent-solid);
-  --theme-button-brand-hover: var(--accent-solid-hover);
-  --theme-button-brand-pressed: var(--accent-8);
-  --theme-button-brand-text: var(--accent-foreground);
-  --theme-button-neutral-default: var(--bg-surface);
-  --theme-button-neutral-hover: var(--bg-surface-hover);
-  --theme-button-neutral-pressed: var(--bg-surface-active);
-  --theme-button-danger-default: var(--danger-solid);
-  --theme-button-danger-hover: var(--danger-solid-hover);
-  --theme-button-danger-pressed: var(--red-11);
-  --theme-button-disabled: var(--gray-3);
-
-  /* Event colors → Remos 7-hue category palette (theme-adaptive). */
-  --theme-event-color-purple: var(--category-purple);
-  --theme-event-color-purple-20: var(--category-purple-20);
-  --theme-event-color-purple-60: var(--category-purple-60);
-  --theme-event-color-blue: var(--category-blue);
-  --theme-event-color-blue-20: var(--category-blue-20);
-  --theme-event-color-blue-60: var(--category-blue-60);
-  --theme-event-color-green: var(--category-green);
-  --theme-event-color-green-20: var(--category-green-20);
-  --theme-event-color-green-60: var(--category-green-60);
-  --theme-event-color-yellow: var(--category-yellow);
-  --theme-event-color-yellow-20: var(--category-yellow-20);
-  --theme-event-color-yellow-60: var(--category-yellow-60);
-  --theme-event-color-orange: var(--category-orange);
-  --theme-event-color-orange-20: var(--category-orange-20);
-  --theme-event-color-orange-60: var(--category-orange-60);
-  --theme-event-color-red: var(--category-red);
-  --theme-event-color-red-20: var(--category-red-20);
-  --theme-event-color-red-60: var(--category-red-60);
-  --theme-event-color-sky: var(--category-sky);
-  --theme-event-color-sky-20: var(--category-sky-20);
-  --theme-event-color-sky-60: var(--category-sky-60);
 }

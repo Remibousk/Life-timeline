@@ -127,7 +127,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
           {months.map((month) => (
             <div
               key={`sep-${month.key}`}
-              className="absolute top-0 bottom-0 w-px bg-[var(--theme-border-neutral-low)] opacity-30"
+              className="absolute top-0 bottom-0 w-px bg-[var(--border-default)] opacity-30"
               style={{ left: `${month.startPos}px` }}
             />
           ))}
@@ -136,10 +136,10 @@ export const TimelineCanvas = memo(function TimelineCanvas({
           {todayPosition >= 0 && todayPosition <= timelineWidth && (
             <>
               <div className="absolute -top-1" style={{ left: `${todayPosition - 8}px` }}>
-                <div className="w-4 h-4 bg-emerald-500 rotate-45 rounded-[2px] shadow-sm" />
+                <div className="w-4 h-4 rotate-45 bg-success-solid rounded-[2px] shadow-sm" />
               </div>
               <div
-                className="absolute top-4 bottom-4 w-px bg-emerald-500/40"
+                className="absolute top-4 bottom-4 w-px bg-success-solid/40"
                 style={{ left: `${todayPosition}px` }}
               />
             </>
@@ -179,7 +179,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                       ? `${task.title} (Ongoing)`
                       : task.title
                 }
-                className={`absolute shadow-sm border border-[var(--theme-border-neutral-low)] flex items-center text-sm font-medium text-[var(--theme-text-default)] overflow-hidden group ${
+                className={`absolute shadow-sm border border-subtle flex items-center text-sm font-medium text-primary overflow-hidden group ${
                   isOngoing ? 'rounded-l-lg border-r-dashed' : isPoint ? 'rounded-full' : 'rounded-lg'
                 } ${
                   isDraggingThis ? 'cursor-grabbing shadow-lg' : 'cursor-grab hover:shadow-md'
@@ -205,7 +205,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
 
                 {!isPoint && (
                   <div
-                    className="absolute left-0 top-0 bottom-0 w-2 hover:bg-[var(--theme-background-neutral-pressed)] cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                    className="absolute left-0 top-0 bottom-0 w-2 hover:bg-gray-a5 cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
                     onMouseDown={(e) =>
                       onBarMouseDown(
                         e,
@@ -221,12 +221,28 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                       )
                     }
                   >
-                    <div className="w-0.5 h-4 bg-[var(--theme-text-low)] rounded-full" />
+                    <div className="w-0.5 h-4 bg-[var(--text-secondary)] rounded-full" />
                   </div>
                 )}
 
                 <div
-                  className="flex-1 px-3 flex items-center min-w-0 relative z-[1]"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={
+                    totalChildren > 0
+                      ? `${task.title} (${completedChildren} of ${totalChildren} milestones completed)`
+                      : isOngoing
+                        ? `${task.title} (Ongoing)`
+                        : task.title
+                  }
+                  className="flex-1 px-3 h-full flex items-center min-w-0 relative z-[1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenTask(task.id);
+                    }
+                  }}
                   onMouseDown={(e) =>
                     onBarMouseDown(
                       e,
@@ -250,12 +266,12 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                   )}
                   <span className="truncate">{task.title}</span>
                   {isOngoing && (
-                    <span className="ml-1.5 text-[10px] text-[var(--theme-text-low)] flex-shrink-0">
+                    <span className="ml-1.5 text-[10px] text-secondary flex-shrink-0">
                       →
                     </span>
                   )}
                   {totalChildren > 0 && (
-                    <span className="ml-auto pl-2 text-[10px] tabular-nums text-[var(--theme-text-low)] flex-shrink-0">
+                    <span className="ml-auto pl-2 text-[10px] tabular-nums text-secondary flex-shrink-0">
                       {completedChildren}/{totalChildren}
                     </span>
                   )}
@@ -263,7 +279,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
 
                 {!isPoint && !isOngoing && (
                   <div
-                    className="absolute right-0 top-0 bottom-0 w-2 hover:bg-[var(--theme-background-neutral-pressed)] cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                    className="absolute right-0 top-0 bottom-0 w-2 hover:bg-gray-a5 cursor-ew-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10"
                     onMouseDown={(e) =>
                       onBarMouseDown(
                         e,
@@ -279,7 +295,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                       )
                     }
                   >
-                    <div className="w-0.5 h-4 bg-[var(--theme-text-low)] rounded-full" />
+                    <div className="w-0.5 h-4 bg-[var(--text-secondary)] rounded-full" />
                   </div>
                 )}
               </div>
@@ -303,7 +319,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                     key={child.id}
                     type="button"
                     aria-label={`Milestone: ${child.title}`}
-                    className="absolute z-10 flex items-center justify-center rounded-full border border-[var(--theme-border-neutral-low)] shadow-sm"
+                    className="absolute z-10 flex items-center justify-center rounded-full border border-subtle shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                     style={{
                       left: `${milestoneLeft - 6}px`,
                       top: `${top + 30}px`,
@@ -324,7 +340,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
           {/* Hover cursor line */}
           <div
             ref={hoverLineRef}
-            className="absolute top-0 bottom-0 w-px bg-[var(--theme-text-low)] pointer-events-none z-20"
+            className="absolute top-0 bottom-0 w-px bg-[var(--text-secondary)] pointer-events-none z-20"
             style={{ display: 'none', opacity: 0.15 }}
           />
 
@@ -395,7 +411,8 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                       <button
                         key={`cb-${task.id}`}
                         type="button"
-                        className="absolute rounded-md border border-[var(--theme-border-neutral-low)] hover:shadow-sm transition-shadow"
+                        aria-label={`Completed task: ${task.title}`}
+                        className="absolute rounded-md border border-subtle hover:shadow-sm transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         style={{
                           left: `${left}px`,
                           top: `${top}px`,
@@ -422,7 +439,8 @@ export const TimelineCanvas = memo(function TimelineCanvas({
                       <button
                         key={`cmb-${milestone.id}`}
                         type="button"
-                        className="absolute rounded-full border border-[var(--theme-border-neutral-low)] shadow-sm"
+                        aria-label={`Completed milestone: ${milestone.title}`}
+                        className="absolute rounded-full border border-subtle shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         style={{
                           left: `${left - 3}px`,
                           top: `${top}px`,

@@ -12,6 +12,8 @@ import {
   hasTimeComponent,
   dateKeyToStartOfDayIso,
   dateKeyToEndOfDayIso,
+  dateKeysToRange,
+  rangeToDateKeys,
 } from './dates';
 
 describe('dates utilities', () => {
@@ -99,5 +101,32 @@ describe('dates utilities', () => {
     expect(endDate.getMinutes()).toBe(59);
 
     expect(dateKeyToEndOfDayIso('')).toBeNull();
+  });
+});
+
+describe('date range picker mapping', () => {
+  it('maps stored keys to local-midnight range endpoints', () => {
+    const range = dateKeysToRange('2026-05-01', '2026-09-01', true);
+    expect(range?.from).toEqual(new Date(2026, 4, 1));
+    expect(range?.to).toEqual(new Date(2026, 8, 1));
+  });
+
+  it('drops the end when the item has no end date', () => {
+    expect(dateKeysToRange('2026-05-01', '2026-09-01', false)).toEqual({
+      from: new Date(2026, 4, 1),
+      to: undefined,
+    });
+  });
+
+  it('returns null when nothing is set', () => {
+    expect(dateKeysToRange('', '', true)).toBeNull();
+    expect(dateKeysToRange('', '2026-09-01', false)).toBeNull();
+  });
+
+  it('round-trips through rangeToDateKeys', () => {
+    const range = dateKeysToRange('2026-12-31', '2027-01-01', true);
+    expect(rangeToDateKeys(range, true)).toEqual({ startKey: '2026-12-31', endKey: '2027-01-01' });
+    expect(rangeToDateKeys(range, false)).toEqual({ startKey: '2026-12-31', endKey: '' });
+    expect(rangeToDateKeys(undefined, true)).toEqual({ startKey: '', endKey: '' });
   });
 });

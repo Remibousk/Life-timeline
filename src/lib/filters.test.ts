@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { matchesTaskFilters, hasActiveFilters } from './filters';
+import {
+  matchesTaskFilters,
+  hasActiveFilters,
+  sectionFilterToSelectValue,
+  selectValueToSectionFilter,
+  ALL_SECTIONS_VALUE,
+  UNSECTIONED_VALUE,
+} from './filters';
 import type { Task, FilterState } from '@/types/goals';
 
 const sampleTask: Task = {
@@ -64,5 +71,20 @@ describe('task filtering', () => {
         dateRange: { start: '', end: '' },
       })
     ).toBe(true);
+  });
+});
+
+describe('section filter select mapping', () => {
+  it('round-trips all, unsectioned, and specific sections', () => {
+    for (const sectionId of [undefined, null, 'sec-1'] as const) {
+      expect(selectValueToSectionFilter(sectionFilterToSelectValue(sectionId))).toBe(sectionId);
+    }
+  });
+
+  it('uses non-empty sentinel values for all/unsectioned', () => {
+    expect(sectionFilterToSelectValue(undefined)).toBe(ALL_SECTIONS_VALUE);
+    expect(sectionFilterToSelectValue(null)).toBe(UNSECTIONED_VALUE);
+    expect(ALL_SECTIONS_VALUE).not.toBe('');
+    expect(UNSECTIONED_VALUE).not.toBe('');
   });
 });

@@ -1,8 +1,19 @@
 'use client';
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertCircle, RotateCcw, X } from 'lucide-react';
-import { Button } from '@/components/Button';
+import { RotateCcw, X } from 'lucide-react';
+import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertTitle,
+  Button,
+} from '@remos/ui';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -42,74 +53,66 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.props.onDismiss?.();
   };
 
+  renderActions() {
+    return (
+      <>
+        {this.props.onDismiss && (
+          <Button variant="secondary" size="sm" onClick={this.handleDismiss}>
+            <X aria-hidden className="size-3.5" />
+            Close
+          </Button>
+        )}
+        <Button variant="secondary" size="sm" onClick={this.handleReset}>
+          <RotateCcw aria-hidden className="size-3.5" />
+          Try again
+        </Button>
+        <Button size="sm" onClick={() => window.location.reload()}>
+          Reload page
+        </Button>
+      </>
+    );
+  }
+
   render() {
-    if (this.state.hasError) {
-      const card = (
-        <div className="max-w-md w-full rounded-xl border border-[var(--theme-border-danger)] bg-[var(--theme-elevation-low)] p-6 shadow-xl">
-          <div className="rounded-lg bg-[var(--theme-background-danger-default)] p-4 mb-4">
-            <AlertCircle
-              size={28}
-              className="mx-auto mb-2 text-[var(--theme-icon-danger)]"
-            />
-            <h2 className="text-base font-semibold text-[var(--theme-text-high)] mb-1">
-              {this.props.fallbackTitle || 'Something went wrong'}
-            </h2>
-            <p className="text-sm text-[var(--theme-text-danger)] break-words">
-              {this.state.errorMessage}
-            </p>
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            {this.props.onDismiss && (
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={this.handleDismiss}
-                icon={<X size={14} />}
-              >
-                Close
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              size="small"
-              onClick={this.handleReset}
-              icon={<RotateCcw size={14} />}
-            >
-              Try again
-            </Button>
-            <Button
-              variant="primary"
-              size="small"
-              onClick={() => window.location.reload()}
-            >
-              Reload page
-            </Button>
-          </div>
-        </div>
-      );
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
 
-      if (this.props.overlay) {
-        return (
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 text-center"
-          >
-            {card}
-          </div>
-        );
-      }
+    const title = this.props.fallbackTitle || 'Something went wrong';
 
+    if (this.props.overlay) {
       return (
-        <div
-          role="alert"
-          className="flex h-full min-h-[240px] flex-col items-center justify-center p-6 text-center bg-[var(--theme-elevation-default)]"
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) this.handleDismiss();
+          }}
         >
-          {card}
-        </div>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{title}</AlertDialogTitle>
+              <AlertDialogDescription className="break-words text-danger-text">
+                {this.state.errorMessage}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>{this.renderActions()}</AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       );
     }
 
-    return this.props.children;
+    return (
+      <div className="flex h-full min-h-[240px] flex-col items-center justify-center p-6">
+        <Alert
+          variant="danger"
+          role="alert"
+          className="w-full max-w-md"
+          actions={this.renderActions()}
+        >
+          <AlertTitle>{title}</AlertTitle>
+          <AlertDescription className="break-words">{this.state.errorMessage}</AlertDescription>
+        </Alert>
+      </div>
+    );
   }
 }

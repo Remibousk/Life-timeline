@@ -1,13 +1,24 @@
 'use client';
 
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { ChevronLeft, ChevronRight, RefreshCw, ExternalLink, X, Clock } from 'lucide-react';
-import { Button } from '@/components/Button';
+import { ChevronLeft, ChevronRight, RefreshCw, ExternalLink, Clock } from 'lucide-react';
+import {
+  Alert,
+  Button,
+  ButtonGroup,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  IconButton,
+  type ButtonGroupOption,
+} from '@remos/ui';
 import { useTimeline } from '@/contexts/TimelineContext';
 import { useUI } from '@/contexts/UIContext';
 import { useView } from '@/contexts/ViewContext';
-import { useDialogA11y } from '@/hooks/useDialogA11y';
 import {
   format,
   startOfMonth,
@@ -31,6 +42,7 @@ import type { CalendarEvent } from '@/types/calendar';
 import { Task } from '@/types/goals';
 import { toDateKey, parseLocalDate, exclusiveToInclusiveEndDate } from '@/lib/dates';
 import { matchesTaskFilters } from '@/lib/filters';
+import { getThemeColorFromHex } from '@/lib/eventColors';
 
 const SyncModal = dynamic(
   () => import('@/components/modals/SyncModal').then((m) => m.SyncModal),
@@ -38,6 +50,12 @@ const SyncModal = dynamic(
 );
 
 type ViewMode = 'month' | 'week' | 'day';
+
+const VIEW_MODE_OPTIONS: ButtonGroupOption<ViewMode>[] = [
+  { value: 'month', label: 'Month' },
+  { value: 'week', label: 'Week' },
+  { value: 'day', label: 'Day' },
+];
 
 interface CalendarItem {
   id: string;
@@ -162,23 +180,6 @@ export function CalendarView() {
 
   const [selectedGoogleEvent, setSelectedGoogleEvent] = useState<CalendarEvent | null>(null);
   const [overflowDay, setOverflowDay] = useState<{ day: Date; items: CalendarItem[] } | null>(null);
-  const overflowDialogRef = useRef<HTMLDivElement>(null);
-  const googleEventDialogRef = useRef<HTMLDivElement>(null);
-
-  const closeOverflowDialog = useCallback(() => setOverflowDay(null), []);
-  const closeGoogleEventDialog = useCallback(() => setSelectedGoogleEvent(null), []);
-
-  useDialogA11y({
-    isOpen: Boolean(overflowDay),
-    onClose: closeOverflowDialog,
-    containerRef: overflowDialogRef,
-  });
-
-  useDialogA11y({
-    isOpen: Boolean(selectedGoogleEvent),
-    onClose: closeGoogleEventDialog,
-    containerRef: googleEventDialogRef,
-  });
 
   const { viewStart, viewEnd } = useMemo(() => {
     if (viewMode === 'month') {
@@ -402,68 +403,47 @@ export function CalendarView() {
   }, [currentDate, viewMode]);
 
   return (
-    <div className="flex flex-col h-full bg-[var(--theme-elevation-default)]">
-      <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--theme-border-neutral-default)] flex-shrink-0">
+    <div className="flex h-full flex-col">
+      <div className="flex h-14 flex-shrink-0 items-center justify-between gap-3 border-b border-subtle px-4">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={goToPrevious}
-            className="p-2 rounded-lg hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
-            aria-label="Previous"
-          >
-            <ChevronLeft size={20} className="text-[var(--theme-icon-default)]" />
-          </button>
-          <h2 className="text-xl font-semibold text-[var(--theme-text-default)] min-w-[200px]">
-            {headerText}
-          </h2>
-          <button
-            type="button"
-            onClick={goToNext}
-            className="p-2 rounded-lg hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
-            aria-label="Next"
-          >
-            <ChevronRight size={20} className="text-[var(--theme-icon-default)]" />
-          </button>
+          <IconButton variant="ghost" onClick={goToPrevious} aria-label="Previous">
+            <ChevronLeft aria-hidden />
+          </IconButton>
+          <h2 className="min-w-[200px] text-xl font-semibold text-primary">{headerText}</h2>
+          <IconButton variant="ghost" onClick={goToNext} aria-label="Next">
+            <ChevronRight aria-hidden />
+          </IconButton>
         </div>
 
-        <Button variant="secondary" size="small" onClick={goToToday}>
+        <Button variant="secondary" size="sm" onClick={goToToday}>
           Today
         </Button>
 
         <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-[var(--theme-border-neutral-default)] overflow-hidden">
-            {(['month', 'week', 'day'] as ViewMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setViewMode(mode)}
-                className={`px-3 py-1.5 text-sm font-medium capitalize transition-colors ${
-                  viewMode === mode
-                    ? 'bg-[var(--theme-background-neutral-pressed)] text-[var(--theme-text-default)]'
-                    : 'text-[var(--theme-text-low)] hover:bg-[var(--theme-background-neutral-hover)]'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
+          <ButtonGroup
+            size="sm"
+            ariaLabel="Calendar view"
+            value={viewMode}
+            onChange={setViewMode}
+            options={VIEW_MODE_OPTIONS}
+          />
 
           <Button
             variant="secondary"
-            size="small"
-            icon={<RefreshCw size={16} className={isLoadingEvents ? 'animate-spin' : ''} />}
+            size="sm"
             onClick={() => setIsSyncModalOpen(true)}
             disabled={isLoadingEvents}
           >
+            <RefreshCw aria-hidden className={isLoadingEvents ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'} />
             Sync
           </Button>
         </div>
       </div>
 
       {googleError && (
-        <div className="px-4 py-2 bg-[var(--theme-background-warning-default)] text-[var(--theme-text-warning)] text-sm">
+        <Alert variant="warning" layout="banner">
           {googleError}
-        </div>
+        </Alert>
       )}
 
       <div className="flex-1 overflow-auto">
@@ -507,35 +487,21 @@ export function CalendarView() {
         />
       )}
 
-      {/* Overflow Day Popover */}
-      {overflowDay && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Events on ${format(overflowDay.day, 'MMMM d, yyyy')}`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOverflowDay(null);
-          }}
-        >
-          <div
-            ref={overflowDialogRef}
-            className="w-full max-w-sm rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] shadow-xl overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--theme-border-neutral-default)]">
-              <h3 className="text-sm font-semibold text-[var(--theme-text-default)]">
+      {/* Overflow day list */}
+      <Dialog
+        open={Boolean(overflowDay)}
+        onOpenChange={(open) => {
+          if (!open) setOverflowDay(null);
+        }}
+      >
+        {overflowDay && (
+          <DialogContent size="sm" aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle className="type-sm">
                 {format(overflowDay.day, 'EEEE, MMM d, yyyy')}
-              </h3>
-              <Button
-                kind="icon-button"
-                size="small"
-                variant="text-subtle"
-                onClick={() => setOverflowDay(null)}
-                icon={<X size={16} />}
-                aria-label="Close"
-              />
-            </div>
-            <div className="p-3 space-y-1.5 max-h-72 overflow-auto">
+              </DialogTitle>
+            </DialogHeader>
+            <DialogBody className="max-h-72 space-y-1.5 pb-4">
               {overflowDay.items.map((item) => (
                 <EventChip
                   key={item.id}
@@ -546,42 +512,26 @@ export function CalendarView() {
                   }}
                 />
               ))}
-            </div>
-          </div>
-        </div>
-      )}
+            </DialogBody>
+          </DialogContent>
+        )}
+      </Dialog>
 
-      {/* Google Event Details Dialog */}
-      {selectedGoogleEvent && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={selectedGoogleEvent.summary}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedGoogleEvent(null);
-          }}
-        >
-          <div
-            ref={googleEventDialogRef}
-            className="w-full max-w-md rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] shadow-xl overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--theme-border-neutral-default)]">
-              <h3 className="text-base font-semibold text-[var(--theme-text-default)] truncate pr-2">
-                {selectedGoogleEvent.summary}
-              </h3>
-              <Button
-                kind="icon-button"
-                size="small"
-                variant="text-subtle"
-                onClick={() => setSelectedGoogleEvent(null)}
-                icon={<X size={16} />}
-                aria-label="Close"
-              />
-            </div>
-            <div className="p-5 space-y-3 text-sm">
-              <div className="flex items-center gap-2 text-[var(--theme-text-low)]">
-                <Clock size={14} />
+      {/* Google event details */}
+      <Dialog
+        open={Boolean(selectedGoogleEvent)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedGoogleEvent(null);
+        }}
+      >
+        {selectedGoogleEvent && (
+          <DialogContent aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle className="truncate">{selectedGoogleEvent.summary}</DialogTitle>
+            </DialogHeader>
+            <DialogBody className="space-y-3 pb-4 text-sm">
+              <div className="flex items-center gap-2 text-secondary">
+                <Clock aria-hidden size={14} />
                 <span>
                   {selectedGoogleEvent.start.dateTime
                     ? `${format(parseISO(selectedGoogleEvent.start.dateTime), 'MMM d, yyyy h:mm a')}${
@@ -593,34 +543,27 @@ export function CalendarView() {
                 </span>
               </div>
               {selectedGoogleEvent.description && (
-                <p className="text-[var(--theme-text-default)] whitespace-pre-wrap break-words max-h-48 overflow-auto">
+                <p className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-primary">
                   {selectedGoogleEvent.description}
                 </p>
               )}
-              <div className="flex items-center justify-end gap-2 pt-2">
-                {isSafeHttpsUrl(selectedGoogleEvent.htmlLink) && (
-                  <a
-                    href={selectedGoogleEvent.htmlLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--theme-border-neutral-default)] text-xs font-medium text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
-                  >
-                    <ExternalLink size={13} />
+            </DialogBody>
+            <DialogFooter>
+              {isSafeHttpsUrl(selectedGoogleEvent.htmlLink) && (
+                <Button variant="outline" size="sm" asChild>
+                  <a href={selectedGoogleEvent.htmlLink} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink aria-hidden className="size-3.5" />
                     Open in Google Calendar
                   </a>
-                )}
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onClick={() => setSelectedGoogleEvent(null)}
-                >
-                  Close
                 </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+              )}
+              <Button variant="secondary" size="sm" onClick={() => setSelectedGoogleEvent(null)}>
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
 }
@@ -643,11 +586,11 @@ function MonthView({
   const rowCount = Math.ceil(days.length / 7);
   return (
     <div className="h-full flex flex-col">
-      <div className="grid grid-cols-7 border-b border-[var(--theme-border-neutral-low)]">
+      <div className="grid grid-cols-7 border-b border-subtle">
         {WEEKDAY_NAMES.map((day) => (
           <div
             key={day}
-            className="h-8 flex items-center justify-center text-xs font-medium uppercase text-[var(--theme-text-low)]"
+            className="h-8 flex items-center justify-center text-xs font-medium uppercase text-secondary"
           >
             {day}
           </div>
@@ -696,22 +639,28 @@ function DayCell({
   return (
     <div
       onClick={onClick}
-      className={`min-h-[100px] p-1 border-r border-b border-[var(--theme-border-neutral-low)] ${
-        !isCurrentMonth ? 'bg-[var(--theme-background-neutral-default)]' : ''
-      } hover:bg-[var(--theme-background-neutral-hover)] cursor-pointer transition-colors`}
+      className={`min-h-[100px] p-1 border-r border-b border-subtle ${
+        !isCurrentMonth ? 'bg-gray-a2' : ''
+      } hover:bg-gray-a3 cursor-pointer transition-colors`}
     >
       <div className="flex justify-end p-1">
-        <span
-          className={`w-6 h-6 flex items-center justify-center text-sm rounded-full ${
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClick();
+          }}
+          aria-label={`Add event on ${format(day, 'MMMM d, yyyy')}`}
+          className={`w-6 h-6 flex items-center justify-center text-sm rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
             today
-              ? 'bg-[var(--theme-button-brand-default)] text-[var(--theme-button-brand-text)]'
+              ? 'bg-accent-solid text-accent-foreground'
               : isCurrentMonth
-                ? 'text-[var(--theme-text-default)]'
-                : 'text-[var(--theme-text-disabled)]'
+                ? 'text-primary hover:bg-gray-a4'
+                : 'text-disabled hover:bg-gray-a4'
           }`}
         >
           {format(day, 'd')}
-        </span>
+        </button>
       </div>
       <div className="space-y-0.5 mt-1">
         {visibleItems.map((item) => (
@@ -724,7 +673,7 @@ function DayCell({
               e.stopPropagation();
               onShowMore(day, items);
             }}
-            className="text-xs text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] hover:underline px-1"
+            className="rounded px-1 text-xs text-secondary hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             +{moreCount} more
           </button>
@@ -742,13 +691,14 @@ function EventChip({
   onClick: (e: React.MouseEvent) => void;
 }) {
   const baseClasses =
-    'h-[22px] px-2 rounded text-xs font-medium truncate cursor-pointer flex items-center gap-1';
+    'h-[22px] w-full px-2 rounded text-left text-xs font-medium truncate cursor-pointer flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus';
 
   if (item.source === 'google') {
     return (
-      <div
+      <button
+        type="button"
         onClick={onClick}
-        className={`${baseClasses} bg-[var(--theme-background-accent-blue-low)] text-[var(--theme-text-default)]`}
+        className={`${baseClasses} bg-blue-a3 text-primary`}
         title={item.title}
       >
         {!item.allDay && (
@@ -757,32 +707,34 @@ function EventChip({
           </span>
         )}
         <span className="truncate">{item.title}</span>
-      </div>
+      </button>
     );
   }
 
   if (item.source === 'synced') {
     return (
-      <div
+      <button
+        type="button"
         onClick={onClick}
-        className={`${baseClasses} bg-[var(--theme-background-accent-purple-low)] text-[var(--theme-text-default)]`}
+        className={`${baseClasses} bg-[var(--category-purple-20)] text-primary`}
         title={`${item.title} (Synced with Google Calendar)`}
       >
         <span className="truncate">{item.title}</span>
-      </div>
+      </button>
     );
   }
 
-  const color = item.color || '#A55FFF';
+  const { color, color20 } = getThemeColorFromHex(item.color);
   return (
-    <div
+    <button
+      type="button"
       onClick={onClick}
       className={baseClasses}
-      style={{ backgroundColor: `${color}33`, borderLeft: `3px solid ${color}` }}
+      style={{ backgroundColor: color20, borderLeft: `3px solid ${color}` }}
       title={item.title}
     >
-      <span className="truncate text-[var(--theme-text-default)]">{item.title}</span>
-    </div>
+      <span className="truncate text-primary">{item.title}</span>
+    </button>
   );
 }
 
@@ -807,7 +759,7 @@ function TimedEventBlock({
         left: `calc(${leftPct}% + 2px)`,
         width: `calc(${widthPct}% - 4px)`,
       }}
-      className="absolute z-10 rounded-md px-1.5 py-0.5 text-left text-xs overflow-hidden border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-accent-blue-low)] text-[var(--theme-text-default)] hover:brightness-95 transition-all"
+      className="absolute z-10 rounded-md px-1.5 py-0.5 text-left text-xs overflow-hidden border border-default bg-blue-a3 text-primary hover:brightness-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       title={`${item.title} (${format(item.start, 'h:mm a')} – ${format(item.end, 'h:mm a')})`}
     >
       <div className="font-medium truncate leading-tight">{item.title}</div>
@@ -833,29 +785,36 @@ function WeekView({
 }) {
   return (
     <div className="h-full flex flex-col">
-      <div className="flex border-b border-[var(--theme-border-neutral-low)]">
+      <div className="flex border-b border-subtle">
         <div className="w-16 flex-shrink-0" />
         {days.map((day) => (
           <div
             key={day.toISOString()}
-            className="flex-1 py-2 text-center border-l border-[var(--theme-border-neutral-low)]"
+            className="flex-1 py-2 text-center border-l border-subtle"
           >
-            <div className="text-xs font-medium uppercase text-[var(--theme-text-low)]">
-              {format(day, 'EEE')}
-            </div>
-            <div
-              className={`text-lg font-semibold mt-1 ${
-                isToday(day) ? 'text-[var(--theme-text-brand)]' : 'text-[var(--theme-text-default)]'
-              }`}
+            <button
+              type="button"
+              onClick={() => onDayClick(day)}
+              aria-label={`Add event on ${format(day, 'MMMM d, yyyy')}`}
+              className="mx-auto flex flex-col items-center rounded px-2 py-0.5 transition-colors hover:bg-gray-a3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
-              {format(day, 'd')}
-            </div>
+              <span className="text-xs font-medium uppercase text-secondary">
+                {format(day, 'EEE')}
+              </span>
+              <span
+                className={`text-lg font-semibold mt-1 ${
+                  isToday(day) ? 'text-accent' : 'text-primary'
+                }`}
+              >
+                {format(day, 'd')}
+              </span>
+            </button>
           </div>
         ))}
       </div>
 
-      <div className="flex border-b border-[var(--theme-border-neutral-default)] min-h-[40px]">
-        <div className="w-16 flex-shrink-0 px-2 py-1 text-xs text-[var(--theme-text-low)]">
+      <div className="flex border-b border-default min-h-[40px]">
+        <div className="w-16 flex-shrink-0 px-2 py-1 text-xs text-secondary">
           All day
         </div>
         {days.map((day) => {
@@ -863,14 +822,14 @@ function WeekView({
           return (
             <div
               key={day.toISOString()}
-              className="flex-1 p-1 border-l border-[var(--theme-border-neutral-low)] space-y-0.5 min-w-0"
+              className="flex-1 p-1 border-l border-subtle space-y-0.5 min-w-0"
               onClick={() => onDayClick(day)}
             >
               {allDayItems.slice(0, 2).map((item) => (
                 <EventChip key={item.id} item={item} onClick={(e) => onEventClick(e, item)} />
               ))}
               {allDayItems.length > 2 && (
-                <span className="text-xs text-[var(--theme-text-low)]">
+                <span className="text-xs text-secondary">
                   +{allDayItems.length - 2} more
                 </span>
               )}
@@ -887,7 +846,7 @@ function WeekView({
               <div
                 key={hour}
                 style={{ height: `${HOUR_HEIGHT}px` }}
-                className="px-2 text-right text-xs text-[var(--theme-text-low)] -mt-2"
+                className="px-2 text-right text-xs text-secondary -mt-2"
               >
                 {HOUR_LABELS[hour]}
               </div>
@@ -900,13 +859,15 @@ function WeekView({
             return (
               <div
                 key={day.toISOString()}
-                className="flex-1 relative border-l border-[var(--theme-border-neutral-low)]"
+                className="flex-1 relative border-l border-subtle"
               >
                 {HOURS.map((hour) => (
-                  <div
+                  <button
                     key={hour}
+                    type="button"
+                    aria-label={`Add event on ${format(day, 'MMMM d, yyyy')} at ${HOUR_LABELS[hour] || '12 AM'}`}
                     style={{ height: `${HOUR_HEIGHT}px` }}
-                    className="border-b border-[var(--theme-border-neutral-low)] hover:bg-[var(--theme-background-neutral-hover)] cursor-pointer"
+                    className="block w-full border-b border-subtle hover:bg-gray-a3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
                     onClick={() => onDayClick(day)}
                   />
                 ))}
@@ -943,8 +904,8 @@ function DayView({
   return (
     <div className="h-full flex flex-col">
       {allDayItems.length > 0 && (
-        <div className="flex border-b border-[var(--theme-border-neutral-default)] min-h-[40px]">
-          <div className="w-16 flex-shrink-0 px-2 py-1 text-xs text-[var(--theme-text-low)]">
+        <div className="flex border-b border-default min-h-[40px]">
+          <div className="w-16 flex-shrink-0 px-2 py-1 text-xs text-secondary">
             All day
           </div>
           <div className="flex-1 p-1 space-y-0.5">
@@ -962,18 +923,20 @@ function DayView({
               <div
                 key={hour}
                 style={{ height: `${HOUR_HEIGHT}px` }}
-                className="px-2 text-right text-xs text-[var(--theme-text-low)] -mt-2"
+                className="px-2 text-right text-xs text-secondary -mt-2"
               >
                 {HOUR_LABELS[hour]}
               </div>
             ))}
           </div>
-          <div className="flex-1 relative border-l border-[var(--theme-border-neutral-low)]">
+          <div className="flex-1 relative border-l border-subtle">
             {HOURS.map((hour) => (
-              <div
+              <button
                 key={hour}
+                type="button"
+                aria-label={`Add event on ${format(day, 'MMMM d, yyyy')} at ${HOUR_LABELS[hour] || '12 AM'}`}
                 style={{ height: `${HOUR_HEIGHT}px` }}
-                className="border-b border-[var(--theme-border-neutral-low)] hover:bg-[var(--theme-background-neutral-hover)] cursor-pointer"
+                className="block w-full border-b border-subtle hover:bg-gray-a3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
                 onClick={() => onDayClick(day)}
               />
             ))}

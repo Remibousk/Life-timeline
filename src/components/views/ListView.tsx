@@ -4,18 +4,20 @@ import { useTimeline } from '@/contexts/TimelineContext';
 import { useUI } from '@/contexts/UIContext';
 import { useView } from '@/contexts/ViewContext';
 import { Task, Section } from '@/types/goals';
+import { Plus, ChevronDown, ChevronRight, Lock, Calendar, Pencil, Trash2, ListTodo } from 'lucide-react';
 import {
-  Plus,
-  ChevronDown,
-  ChevronRight,
-  Lock,
-  Calendar,
-  Check,
-  Pencil,
-  Trash2,
-} from 'lucide-react';
-import { Button } from '@/components/Button';
-import { ConfirmDialog } from '@/components/modals/ConfirmDialog';
+  Button,
+  Checkbox,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  Input,
+  Tooltip,
+  cn,
+} from '@remos/ui';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { formatRelativeDueDate, isDateOverdue } from '@/lib/dates';
 import { matchesTaskFilters } from '@/lib/filters';
@@ -97,18 +99,17 @@ export function ListView() {
     [updateSection]
   );
 
-  const toggleTaskExpand = (taskId: string) => {
+  const setTaskExpanded = (taskId: string, expanded: boolean) => {
     setExpandedTasks((prev) => {
       const next = new Set(prev);
-      if (next.has(taskId)) next.delete(taskId);
-      else next.add(taskId);
+      if (expanded) next.add(taskId);
+      else next.delete(taskId);
       return next;
     });
   };
 
   const handleTaskComplete = useCallback(
-    async (e: React.MouseEvent, taskId: string) => {
-      e.stopPropagation();
+    async (taskId: string) => {
       if (isTaskBlocked(taskId)) return;
 
       setCompletingTasks((prev) => new Set(prev).add(taskId));
@@ -136,8 +137,7 @@ export function ListView() {
   );
 
   const handleSubtaskComplete = useCallback(
-    async (e: React.MouseEvent, subtaskId: string) => {
-      e.stopPropagation();
+    async (subtaskId: string) => {
       try {
         await toggleTaskComplete(subtaskId);
       } catch (error) {
@@ -199,28 +199,24 @@ export function ListView() {
     return (
       <div
         key={subtask.id}
-        onClick={() => openEventFullScreen(subtask.id, parentId)}
-        className="flex items-center gap-3 px-4 py-2 hover:bg-[var(--theme-background-neutral-hover)] cursor-pointer transition-colors"
+        className="flex items-center gap-3 px-4 transition-colors hover:bg-gray-a3"
       >
+        <Checkbox
+          size="sm"
+          checked={subtask.completed}
+          onCheckedChange={() => handleSubtaskComplete(subtask.id)}
+          aria-label={subtask.completed ? 'Mark milestone incomplete' : 'Mark milestone complete'}
+        />
         <button
           type="button"
-          onClick={(e) => handleSubtaskComplete(e, subtask.id)}
-          aria-label={subtask.completed ? 'Mark milestone incomplete' : 'Mark milestone complete'}
-          className={`flex-shrink-0 w-4 h-4 rounded border-2 flex items-center justify-center transition-all ${
-            subtask.completed
-              ? 'bg-green-500 border-green-500'
-              : 'border-[var(--theme-border-neutral-default)] hover:border-[var(--theme-border-neutral-high)]'
-          }`}
-        >
-          {subtask.completed && <Check size={10} className="text-white" />}
-        </button>
-        <span
-          className={`text-sm text-[var(--theme-text-default)] ${
-            subtask.completed ? 'line-through text-[var(--theme-text-low)]' : ''
-          }`}
+          onClick={() => openEventFullScreen(subtask.id, parentId)}
+          className={cn(
+            'min-w-0 flex-1 truncate rounded py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+            subtask.completed ? 'text-secondary line-through' : 'text-primary'
+          )}
         >
           {subtask.title}
-        </span>
+        </button>
       </div>
     );
   };
@@ -233,229 +229,245 @@ export function ListView() {
     const isExpanded = expandedTasks.has(task.id);
     const isBlocked = isTaskBlocked(task.id);
     const blockingTasks = getBlockingTasks(task.id);
+    const blockedLabel = `Blocked by: ${blockingTasks.map((t) => t.title).join(', ')}`;
     const isCompleting = completingTasks.has(task.id);
     const dueDate = formatRelativeDueDate(task.targetDate);
     const overdue = isDateOverdue(task.targetDate);
 
+    const checkbox = (
+      <Checkbox
+        variant="circle"
+        checked={isCompleting}
+        disabled={isBlocked}
+        onCheckedChange={() => handleTaskComplete(task.id)}
+        aria-label={isBlocked ? 'Task is blocked' : `Mark ${task.title} as complete`}
+      />
+    );
+
     return (
-      <div key={task.id}>
+      <Collapsible
+        key={task.id}
+        open={hasChildren && isExpanded}
+        onOpenChange={(open) => setTaskExpanded(task.id, open)}
+      >
         <div
-          onClick={() => handleTaskClick(task)}
-          className={`group flex items-center gap-3 px-4 py-3 hover:bg-[var(--theme-background-neutral-hover)] cursor-pointer transition-all duration-200 ${
-            isCompleting ? 'opacity-50' : ''
-          } ${isBlocked ? 'opacity-60' : ''}`}
+          className={cn(
+            'group flex items-center gap-3 px-4 transition-all duration-200 hover:bg-gray-a3',
+            isCompleting && 'opacity-50',
+            isBlocked && 'opacity-60'
+          )}
         >
+          {isBlocked ? (
+            // Disabled controls swallow pointer events, so the tooltip hangs off a wrapper.
+            <Tooltip content={blockedLabel}>
+              <span className="inline-flex">{checkbox}</span>
+            </Tooltip>
+          ) : (
+            <Tooltip content="Mark as complete">{checkbox}</Tooltip>
+          )}
+
           <button
             type="button"
-            onClick={(e) => handleTaskComplete(e, task.id)}
-            disabled={isBlocked}
-            aria-label={isBlocked ? 'Task is blocked' : `Mark ${task.title} as complete`}
-            className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${
-              isBlocked
-                ? 'border-[var(--theme-border-neutral-low)] bg-[var(--theme-background-neutral-default)] cursor-not-allowed'
-                : 'border-[var(--theme-border-neutral-default)] hover:border-[var(--theme-border-neutral-high)] hover:bg-[var(--theme-background-neutral-hover)]'
-            } ${isCompleting ? 'bg-green-500 border-green-500' : ''}`}
-            title={
-              isBlocked
-                ? `Blocked by: ${blockingTasks.map((t) => t.title).join(', ')}`
-                : 'Mark as complete'
-            }
+            onClick={() => handleTaskClick(task)}
+            className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
-            {isCompleting && <Check size={12} className="text-white" />}
+            <span className="flex min-w-0 flex-1 items-center gap-3">
+              <span
+                className={cn('truncate font-medium text-primary', isCompleting && 'line-through')}
+              >
+                {task.title}
+              </span>
+              {isBlocked && (
+                <Lock aria-label={blockedLabel} size={12} className="flex-shrink-0 text-secondary" />
+              )}
+            </span>
+
+            {(dueDate || hasChildren) && (
+              <span className="flex flex-shrink-0 items-center gap-3">
+                {dueDate && (
+                  <span
+                    className={cn(
+                      'flex items-center gap-1 text-xs',
+                      overdue ? 'text-danger-text' : 'text-secondary'
+                    )}
+                  >
+                    <Calendar aria-hidden size={12} />
+                    {dueDate}
+                  </span>
+                )}
+                {hasChildren && (
+                  <span className="text-xs tabular-nums text-secondary">
+                    {completedChildren}/{totalChildren}
+                  </span>
+                )}
+              </span>
+            )}
           </button>
 
-          <div className="flex-1 min-w-0 flex items-center gap-3">
-            <span
-              className={`font-medium text-[var(--theme-text-default)] truncate ${
-                isCompleting ? 'line-through' : ''
-              }`}
-            >
-              {task.title}
-            </span>
-            {isBlocked && (
-              <span
-                className="flex items-center gap-1 text-xs text-[var(--theme-text-low)]"
-                title={`Blocked by: ${blockingTasks.map((t) => t.title).join(', ')}`}
-              >
-                <Lock size={12} />
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3 flex-shrink-0">
-            {dueDate && (
-              <span
-                className={`flex items-center gap-1 text-xs ${
-                  overdue ? 'text-[var(--theme-text-danger)]' : 'text-[var(--theme-text-low)]'
-                }`}
-              >
-                <Calendar size={12} />
-                {dueDate}
-              </span>
-            )}
-            {hasChildren && (
-              <span className="text-xs text-[var(--theme-text-low)]">
-                {completedChildren}/{totalChildren}
-              </span>
-            )}
-            {hasChildren && (
-              <button
-                type="button"
+          {hasChildren && (
+            <CollapsibleTrigger asChild>
+              <IconButton
+                variant="ghost"
+                size="sm"
                 aria-label={isExpanded ? 'Collapse milestones' : 'Expand milestones'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleTaskExpand(task.id);
-                }}
-                className="p-1 rounded hover:bg-[var(--theme-background-neutral-pressed)] transition-colors"
+                className="flex-shrink-0 text-secondary"
               >
-                {isExpanded ? (
-                  <ChevronDown size={16} className="text-[var(--theme-text-low)]" />
-                ) : (
-                  <ChevronRight size={16} className="text-[var(--theme-text-low)]" />
-                )}
-              </button>
-            )}
-          </div>
+                {isExpanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+              </IconButton>
+            </CollapsibleTrigger>
+          )}
         </div>
 
-        {hasChildren && isExpanded && (
-          <div className="pl-12 border-l-2 border-[var(--theme-border-neutral-low)] ml-6">
-            {childTasks.map((child) => renderSubtaskRow(child, task.id))}
-          </div>
+        {hasChildren && (
+          <CollapsibleContent>
+            <div className="ml-6 border-l-2 border-subtle pl-12">
+              {childTasks.map((child) => renderSubtaskRow(child, task.id))}
+            </div>
+          </CollapsibleContent>
         )}
-      </div>
+      </Collapsible>
     );
   };
+
+  const renderTaskList = (sectionId: string | null, sectionTasks: Task[]) => (
+    <div className="divide-y divide-subtle">
+      {sectionTasks.map((task) => renderTaskRow(task))}
+      <div className="px-4 py-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-secondary"
+          onClick={() => openAddEventModal(sectionId, true)}
+        >
+          <Plus aria-hidden className="size-4" />
+          Add task
+        </Button>
+      </div>
+    </div>
+  );
 
   const renderSection = (section: Section | null) => {
     const sectionId = section?.id || null;
     const sectionTasks = tasksBySection.get(sectionId) || [];
-    const isCollapsed = section ? section.collapsed : false;
     const taskCount = sectionTasks.length;
 
-    if (!section && taskCount === 0) return null;
+    if (!section) {
+      if (taskCount === 0) return null;
+      return (
+        <div key="unsectioned" className="mb-4">
+          {renderTaskList(null, sectionTasks)}
+        </div>
+      );
+    }
 
-    const isEditing = section !== null && editingSectionId === section.id;
+    const isCollapsed = section.collapsed;
+    const isEditing = editingSectionId === section.id;
 
     return (
-      <div key={sectionId || 'unsectioned'} className="mb-4">
-        {section && (
-          <div className="group/section flex items-center gap-2 px-4 py-2 hover:bg-[var(--theme-background-neutral-hover)] transition-colors">
-            <button
-              type="button"
-              onClick={() => toggleSection(section)}
-              className="flex items-center gap-2 flex-1 min-w-0 text-left"
-              aria-expanded={!isCollapsed}
-            >
-              {isCollapsed ? (
-                <ChevronRight size={16} className="text-[var(--theme-text-low)] flex-shrink-0" />
-              ) : (
-                <ChevronDown size={16} className="text-[var(--theme-text-low)] flex-shrink-0" />
-              )}
-              {isEditing ? (
-                <input
-                  type="text"
-                  value={editingSectionTitle}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) => setEditingSectionTitle(e.target.value)}
-                  onBlur={() => handleSaveRenameSection(section.id)}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === 'Enter') handleSaveRenameSection(section.id);
-                    if (e.key === 'Escape') {
-                      setEditingSectionId(null);
-                      setEditingSectionTitle('');
-                    }
-                  }}
-                  autoFocus
-                  className="flex-1 px-2 py-0.5 text-sm font-semibold rounded border border-[var(--theme-border-brand)] bg-[var(--theme-background-input-default)] text-[var(--theme-text-default)] focus:outline-none"
-                />
-              ) : (
-                <span className="font-semibold text-[var(--theme-text-default)] truncate">
-                  {section.title}
-                </span>
-              )}
-            </button>
-
-            <div className="flex items-center gap-1 opacity-0 group-hover/section:opacity-100 transition-opacity">
-              <button
-                type="button"
-                aria-label={`Rename section ${section.title}`}
-                onClick={() => {
-                  setEditingSectionId(section.id);
-                  setEditingSectionTitle(section.title);
+      <Collapsible
+        key={section.id}
+        open={!isCollapsed}
+        onOpenChange={() => toggleSection(section)}
+        className="mb-4"
+      >
+        <div className="group/section flex items-center gap-2 px-4 py-2 transition-colors hover:bg-gray-a3">
+          {isEditing ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <ChevronDown aria-hidden size={16} className="flex-shrink-0 text-secondary" />
+              <Input
+                size="sm"
+                value={editingSectionTitle}
+                aria-label="Section name"
+                onChange={(e) => setEditingSectionTitle(e.target.value)}
+                onBlur={() => handleSaveRenameSection(section.id)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') handleSaveRenameSection(section.id);
+                  if (e.key === 'Escape') {
+                    setEditingSectionId(null);
+                    setEditingSectionTitle('');
+                  }
                 }}
-                className="p-1 rounded hover:bg-[var(--theme-background-neutral-pressed)] text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)]"
-              >
-                <Pencil size={13} />
-              </button>
-              <button
-                type="button"
-                aria-label={`Delete section ${section.title}`}
-                onClick={() => setDeletingSection(section)}
-                className="p-1 rounded hover:bg-[var(--theme-background-danger-default)] text-[var(--theme-text-low)] hover:text-[var(--theme-text-danger)]"
-              >
-                <Trash2 size={13} />
-              </button>
+                autoFocus
+                className="font-semibold"
+              />
             </div>
-            <span className="text-xs text-[var(--theme-text-low)] ml-1">{taskCount}</span>
-          </div>
-        )}
+          ) : (
+            <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+              {isCollapsed ? (
+                <ChevronRight aria-hidden size={16} className="flex-shrink-0 text-secondary" />
+              ) : (
+                <ChevronDown aria-hidden size={16} className="flex-shrink-0 text-secondary" />
+              )}
+              <span className="truncate font-semibold text-primary">{section.title}</span>
+            </CollapsibleTrigger>
+          )}
 
-        {!isCollapsed && (
-          <div className="divide-y divide-[var(--theme-border-neutral-low)]">
-            {sectionTasks.map((task) => renderTaskRow(task))}
-            <div className="px-4 py-2">
-              <Button
-                onClick={() => openAddEventModal(sectionId, true)}
-                variant="text-subtle"
-                size="small"
-                className="text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)]"
-                icon={<Plus size={16} />}
-              >
-                Add task
-              </Button>
-            </div>
+          <div className="flex items-center gap-1 opacity-0 transition-opacity group-focus-within/section:opacity-100 group-hover/section:opacity-100">
+            <IconButton
+              variant="ghost"
+              size="sm"
+              aria-label={`Rename section ${section.title}`}
+              className="text-secondary"
+              onClick={() => {
+                setEditingSectionId(section.id);
+                setEditingSectionTitle(section.title);
+              }}
+            >
+              <Pencil aria-hidden />
+            </IconButton>
+            <IconButton
+              variant="ghost"
+              size="sm"
+              aria-label={`Delete section ${section.title}`}
+              className="text-secondary hover:bg-danger-bg hover:text-danger-text"
+              onClick={() => setDeletingSection(section)}
+            >
+              <Trash2 aria-hidden />
+            </IconButton>
           </div>
-        )}
-      </div>
+          <span className="ml-1 text-xs tabular-nums text-secondary">{taskCount}</span>
+        </div>
+
+        <CollapsibleContent>{renderTaskList(sectionId, sectionTasks)}</CollapsibleContent>
+      </Collapsible>
     );
   };
 
   const totalTasks = filteredTasks.length;
 
   return (
-    <div className="flex flex-col h-full bg-[var(--theme-elevation-default)]">
-      <div className="px-6 py-4 border-b border-[var(--theme-border-neutral-default)]">
-        <h1 className="text-xl font-semibold text-[var(--theme-text-default)]">Tasks</h1>
-        <p className="text-sm text-[var(--theme-text-low)]">
+    <div className="flex h-full flex-col">
+      <div className="border-b border-subtle px-6 py-4">
+        <h1 className="text-xl font-semibold text-primary">Tasks</h1>
+        <p className="text-sm text-secondary">
           {totalTasks} task{totalTasks !== 1 ? 's' : ''}
         </p>
       </div>
 
       <div className="flex-1 overflow-auto">
         {totalTasks === 0 && sections.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-64 text-[var(--theme-text-low)]">
-            <p className="mb-4">No tasks yet</p>
-            <Button
-              onClick={() => openAddEventModal()}
-              variant="secondary"
-              size="small"
-              icon={<Plus size={16} />}
-            >
-              Add your first task
-            </Button>
-          </div>
+          <EmptyState
+            icon={<ListTodo aria-hidden />}
+            title="No tasks yet"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => openAddEventModal()}>
+                <Plus aria-hidden className="size-4" />
+                Add your first task
+              </Button>
+            }
+          />
         ) : (
           <div className="py-2">
             {renderSection(null)}
             {sections.map((section) => renderSection(section))}
-            <div className="px-4 py-4 border-t border-[var(--theme-border-neutral-low)]">
+            <div className="border-t border-subtle px-4 py-4">
               {isAddingSection ? (
                 <div className="flex items-center gap-2">
-                  <input
-                    type="text"
+                  <Input
+                    size="sm"
                     value={newSectionTitle}
+                    aria-label="New section name"
                     onChange={(e) => setNewSectionTitle(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleAddSection();
@@ -465,31 +477,31 @@ export function ListView() {
                       }
                     }}
                     placeholder="Section name..."
-                    className="flex-1 px-3 py-1.5 text-sm border border-[var(--theme-border-neutral-default)] rounded-lg bg-[var(--theme-background-input-default)] text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:outline-none focus:ring-2 focus:ring-[var(--theme-border-brand)]"
+                    wrapperClassName="flex-1"
                     autoFocus
                   />
-                  <Button onClick={handleAddSection} variant="primary" size="small">
+                  <Button size="sm" onClick={handleAddSection}>
                     Add
                   </Button>
                   <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       setIsAddingSection(false);
                       setNewSectionTitle('');
                     }}
-                    variant="text-subtle"
-                    size="small"
                   >
                     Cancel
                   </Button>
                 </div>
               ) : (
                 <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-secondary"
                   onClick={() => setIsAddingSection(true)}
-                  variant="text-subtle"
-                  size="small"
-                  className="text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)]"
-                  icon={<Plus size={16} />}
                 >
+                  <Plus aria-hidden className="size-4" />
                   Add section
                 </Button>
               )}
@@ -499,14 +511,16 @@ export function ListView() {
       </div>
 
       <ConfirmDialog
-        isOpen={Boolean(deletingSection)}
+        open={Boolean(deletingSection)}
+        onOpenChange={(open) => {
+          if (!open) setDeletingSection(null);
+        }}
+        tone="danger"
         title="Delete Section"
-        message={`Are you sure you want to delete "${deletingSection?.title}"? Tasks in this section will be moved to Unsectioned.`}
+        description={`Are you sure you want to delete "${deletingSection?.title}"? Tasks in this section will be moved to Unsectioned.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
         onConfirm={handleConfirmDeleteSection}
-        onCancel={() => setDeletingSection(null)}
-        variant="danger"
       />
     </div>
   );

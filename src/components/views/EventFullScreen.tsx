@@ -2,21 +2,37 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo, FormEvent } from "react";
 import dynamic from "next/dynamic";
+import { Trash2, MoreVertical, X, CheckCircle2, RotateCcw } from "lucide-react";
 import {
-  ListChecks,
-  AlertCircle,
-  Trash2,
-  MoreVertical,
-  X,
-  CheckCircle2,
-  RotateCcw,
-  ChevronRight,
-} from "lucide-react";
+  Alert,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+  Chip,
+  ColorSwatchPicker,
+  Combobox,
+  ConfirmDialog,
+  DateInput,
+  DateRangePicker,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  IconButton,
+  Spinner,
+  Textarea,
+  type ComboboxOption,
+} from "@remos/ui";
 import { useUI } from "@/contexts/UIContext";
 import { useTimeline } from "@/contexts/TimelineContext";
-import { useDialogA11y } from "@/hooks/useDialogA11y";
-import { Button } from "@/components/Button";
-import { DatePicker } from "@/components/DatePicker";
 import { MilestoneSidebar } from "@/components/MilestoneSidebar";
 import { EditorLoadingSkeleton } from "@/components/LoadingState";
 
@@ -28,16 +44,23 @@ const MarkdownEditor = dynamic(
   }
 );
 import {
-  ColorPicker,
+  EVENT_COLOR_SWATCHES,
   EventColorId,
   DEFAULT_EVENT_COLOR,
   hexToColorId,
   colorIdToHex,
-} from "@/components/ColorPicker";
+  isEventColorId,
+} from "@/lib/eventColors";
 import { syncApi, ApiError } from "@/lib/api";
 import { TaskUpdate } from "@/lib/schemas";
-import { toDateKey, addDaysToDateKey } from "@/lib/dates";
-import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
+import {
+  toDateKey,
+  addDaysToDateKey,
+  parseLocalDate,
+  dateKeysToRange,
+  rangeToDateKeys,
+} from "@/lib/dates";
+import { keepDialogOpenForLocalEscape } from "@/lib/dialog";
 import { Task } from "@/types/goals";
 
 function GoogleCalendarIcon({ size = 16 }: { size?: number }) {
@@ -165,8 +188,6 @@ function EventFullScreenContent({
   const initialDefaultDateStr = defaultDate ? defaultDate.slice(0, 10) : "";
 
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDirtyRef = useRef(false);
   const draftVersionRef = useRef(0);
@@ -202,8 +223,6 @@ function EventFullScreenContent({
     event && isGoal ? hexToColorId(event.color) : DEFAULT_EVENT_COLOR
   );
 
-  const [showDependencyPicker, setShowDependencyPicker] = useState(false);
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
@@ -249,14 +268,6 @@ function EventFullScreenContent({
     eventColor,
     event?.tags,
   ]);
-
-  // Focus title input on create
-  useEffect(() => {
-    if (isCreateMode) {
-      const timer = setTimeout(() => titleRef.current?.focus(), 50);
-      return () => clearTimeout(timer);
-    }
-  }, [isCreateMode]);
 
   const saveChanges = useCallback(async (): Promise<boolean> => {
     if (!viewingEventId || isCreateMode) return true;
@@ -379,45 +390,6 @@ function EventFullScreenContent({
     }
     closeEventFullScreen();
   }, [isEditMode, saveChanges, closeEventFullScreen]);
-
-  const handleEscape = useCallback(() => {
-    if (showMoreMenu) {
-      setShowMoreMenu(false);
-      return;
-    }
-    if (showDependencyPicker) {
-      setShowDependencyPicker(false);
-      return;
-    }
-    handleClose();
-  }, [showMoreMenu, showDependencyPicker, handleClose]);
-
-  // Escape-to-close (layered), focus trap, and focus restoration (paused while ConfirmDialog is open)
-  useDialogA11y({
-    isOpen: true,
-    onClose: handleEscape,
-    containerRef: dialogRef,
-    disabled: showDeleteConfirm,
-  });
-
-  useEffect(() => {
-    if (titleRef.current) {
-      titleRef.current.style.height = "auto";
-      titleRef.current.style.height = `${titleRef.current.scrollHeight}px`;
-    }
-  }, [title]);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
-        setShowMoreMenu(false);
-      }
-    };
-    if (showMoreMenu) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showMoreMenu]);
 
   const handleCreate = async (e: React.MouseEvent | FormEvent) => {
     e.preventDefault();
@@ -563,121 +535,125 @@ function EventFullScreenContent({
     );
   }, [isGoal, getRootTasks, viewingEventId, tasks]);
 
-  const dependencyTask = dependencyId ? tasks.find((t) => t.id === dependencyId) : null;
+  const dependencyOptions = useMemo<ComboboxOption[]>(
+    () => availableDependencies.map((t) => ({ value: t.id, label: t.title })),
+    [availableDependencies]
+  );
+
+  const dateRange = useMemo(
+    () => dateKeysToRange(startDate, targetDate, hasEndDate),
+    [startDate, targetDate, hasEndDate]
+  );
+
+  const openParentTask = async () => {
+    if (!parentTask) return;
+    if (isDirtyRef.current) {
+      const saved = await saveChanges();
+      if (!saved) return;
+    }
+    openEventFullScreen(parentTask.id);
+  };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-0 md:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isCreateMode ? "Create event" : title || "Event details"}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleClose();
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        // Escape, overlay click and the close button all route through the
+        // autosave-aware close (which keeps the dialog open if saving fails).
+        if (!open) void handleClose();
       }}
     >
-      <div
-        ref={dialogRef}
-        className="w-full h-full md:h-[90vh] md:min-h-[460px] flex flex-col bg-[var(--theme-elevation-low)] md:rounded-xl md:shadow-2xl overflow-hidden md:w-[1024px] md:max-w-[calc(100%-2rem)]"
+      <DialogContent
+        size="fullscreen-responsive"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onEscapeKeyDown={keepDialogOpenForLocalEscape}
+        onOpenAutoFocus={(e) => {
+          if (isCreateMode) {
+            e.preventDefault();
+            titleRef.current?.focus();
+          }
+        }}
+        className="sm:h-[90dvh] sm:min-h-[460px] sm:w-[1024px] sm:max-w-[calc(100vw-2rem)]"
       >
+        <DialogTitle className="sr-only">
+          {isCreateMode ? "Create event" : title || "Event details"}
+        </DialogTitle>
+
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--theme-border-neutral-default)] px-4 sm:px-6 py-3 sm:py-4 flex-shrink-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="flex flex-shrink-0 items-center justify-between border-b border-subtle px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {isEditMode && isMilestone && parentTask && (
-              <div className="flex items-center gap-1.5 text-sm min-w-0">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (isDirtyRef.current) {
-                      const saved = await saveChanges();
-                      if (!saved) return;
-                    }
-                    openEventFullScreen(parentTask.id);
-                  }}
-                  className="text-[var(--theme-text-low)] hover:text-[var(--theme-text-default)] transition-colors truncate max-w-[200px]"
-                >
-                  {parentTask.title}
-                </button>
-                <ChevronRight size={14} className="text-[var(--theme-text-low)] flex-shrink-0" />
-                <span className="text-[var(--theme-text-default)] font-medium truncate">
-                  {title || "Milestone"}
-                </span>
-              </div>
+              <Breadcrumb className="min-w-0">
+                <BreadcrumbList className="flex-nowrap">
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbLink asChild>
+                      <button
+                        type="button"
+                        onClick={openParentTask}
+                        className="max-w-[200px] truncate"
+                      >
+                        {parentTask.title}
+                      </button>
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage className="truncate">{title || "Milestone"}</BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
             )}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+          <div className="flex flex-shrink-0 items-center gap-2 sm:gap-3">
             {isEditMode && isSaving && (
-              <span className="text-xs text-[var(--theme-text-low)]">Saving...</span>
+              <span role="status" className="flex items-center gap-1.5 text-xs text-secondary">
+                <Spinner size="xs" aria-hidden />
+                Saving...
+              </span>
             )}
             {isEditMode && (
-              <div className="relative" ref={moreMenuRef}>
-                <Button
-                  kind="icon-button"
-                  htmlType="button"
-                  variant="text-subtle"
-                  size="small"
-                  onClick={() => setShowMoreMenu(!showMoreMenu)}
-                  className={`transition-colors active:!bg-[var(--theme-background-neutral-pressed)] ${showMoreMenu ? "bg-[var(--theme-background-neutral-pressed)] border border-[var(--theme-border-neutral-default)]" : "hover:bg-[var(--theme-background-neutral-hover)]"}`}
-                  icon={<MoreVertical size={20} className="text-[var(--theme-text-default)]" />}
-                  aria-label="More options"
-                />
-                {showMoreMenu && (
-                  <div className="absolute right-0 top-full mt-1 px-1 py-1 bg-[var(--theme-elevation-low)] border border-[var(--theme-border-neutral-default)] rounded-lg shadow-lg z-10 min-w-[180px]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMoreMenu(false);
-                        handleCompletionToggle();
-                      }}
-                      disabled={isCompleting}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)] rounded transition-colors disabled:opacity-50"
-                    >
-                      {isCompleted ? <RotateCcw size={16} /> : <CheckCircle2 size={16} />}
-                      {isCompleting ? "Updating..." : isCompleted ? "Restore" : "Mark Completed"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMoreMenu(false);
-                        setShowDeleteConfirm(true);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--theme-text-danger)] hover:bg-[var(--theme-background-danger-default)] rounded transition-colors"
-                    >
-                      <Trash2 size={16} />
-                      Delete
-                    </button>
-                  </div>
-                )}
-              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton variant="ghost" aria-label="More options">
+                    <MoreVertical aria-hidden />
+                  </IconButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[180px]">
+                  <DropdownMenuItem disabled={isCompleting} onSelect={() => handleCompletionToggle()}>
+                    {isCompleted ? <RotateCcw aria-hidden /> : <CheckCircle2 aria-hidden />}
+                    {isCompleting ? "Updating..." : isCompleted ? "Restore" : "Mark Completed"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onSelect={() => setShowDeleteConfirm(true)}>
+                    <Trash2 aria-hidden />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-            <Button
-              kind="icon-button"
-              size="small"
-              variant="text-subtle"
-              htmlType="button"
-              onClick={handleClose}
-              className="hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
-              icon={<X size={20} className="text-[var(--theme-text-default)]" />}
-              aria-label="Close"
-            />
+            <IconButton variant="ghost" onClick={handleClose} aria-label="Close">
+              <X aria-hidden />
+            </IconButton>
           </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 flex min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-auto min-h-0">
-            <div className="px-4 sm:px-6 py-6 sm:py-8">
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-auto">
+            <div className="px-4 py-6 sm:px-6 sm:py-8">
               {error && (
-                <div className="flex items-start gap-2 p-3 mb-6 bg-[var(--theme-background-danger-default)] border border-[var(--theme-border-danger)] rounded-lg">
-                  <AlertCircle className="text-[var(--theme-icon-danger)] flex-shrink-0 mt-0.5" size={16} />
-                  <p className="text-[var(--theme-text-danger)] text-sm">{error}</p>
-                </div>
+                <Alert variant="danger" className="mb-6">
+                  {error}
+                </Alert>
               )}
 
               <div className="mb-4 sm:mb-6">
-                <textarea
+                <Textarea
                   ref={titleRef}
+                  autoResize
                   value={title}
+                  aria-label={isMilestone ? "Milestone name" : "Event name"}
                   onChange={(e) => {
                     const nextTitle = e.target.value;
                     setTitle(nextTitle);
@@ -685,52 +661,62 @@ function EventFullScreenContent({
                   }}
                   placeholder={isMilestone ? "Milestone name" : "Event name"}
                   rows={1}
-                  className="w-full bg-transparent text-2xl sm:text-3xl font-semibold text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] resize-none outline-none border-none leading-relaxed overflow-hidden"
-                  style={{ minHeight: "40px" }}
+                  className="min-h-10 resize-none overflow-hidden rounded-none border-none bg-transparent p-0 text-2xl font-semibold leading-relaxed text-primary shadow-none hover:border-none focus-visible:ring-0 sm:text-3xl"
                 />
               </div>
 
-              <div className="flex items-center gap-2 mb-6 sm:mb-8 flex-wrap">
+              <div className="mb-6 flex flex-wrap items-center gap-2 sm:mb-8">
                 {(isGoal || isCreateMode) && (
-                  <DatePicker
-                    startDate={startDate}
-                    endDate={targetDate}
-                    hasEndDate={hasEndDate}
-                    onStartDateChange={(val) => {
-                      setStartDate(val);
-                      scheduleAutoSave({ startDate: val });
+                  <DateRangePicker
+                    size="sm"
+                    aria-label="Dates"
+                    placeholder="Date"
+                    className="w-auto"
+                    value={dateRange}
+                    includeEndDate={hasEndDate}
+                    endDateToggleLabel="End date"
+                    clearable={false}
+                    onIncludeEndDateChange={(next) => {
+                      setHasEndDate(next);
+                      // Turning the end date on starts it at the start date.
+                      const nextTarget = next ? targetDate || startDate : "";
+                      setTargetDate(nextTarget);
+                      scheduleAutoSave({ hasEndDate: next, targetDate: nextTarget });
                     }}
-                    onEndDateChange={(val) => {
-                      setTargetDate(val);
-                      scheduleAutoSave({ targetDate: val });
-                    }}
-                    onHasEndDateChange={(val) => {
-                      setHasEndDate(val);
-                      scheduleAutoSave({ hasEndDate: val });
+                    onValueChange={(range) => {
+                      const { startKey, endKey } = rangeToDateKeys(range, hasEndDate);
+                      setStartDate(startKey);
+                      setTargetDate(endKey);
+                      scheduleAutoSave({ startDate: startKey, targetDate: endKey });
                     }}
                   />
                 )}
 
                 {isMilestone && !isCreateMode && (
-                  <DatePicker
-                    startDate={targetDate}
-                    endDate=""
-                    hasEndDate={false}
-                    onStartDateChange={(val) => {
+                  <DateInput
+                    size="sm"
+                    aria-label="Due date"
+                    placeholder="Due Date"
+                    wrapperClassName="w-44"
+                    value={parseLocalDate(targetDate)}
+                    onValueChange={(date) => {
+                      const val = toDateKey(date) ?? "";
                       setTargetDate(val);
                       scheduleAutoSave({ targetDate: val });
                     }}
-                    onEndDateChange={() => {}}
-                    onHasEndDateChange={() => {}}
-                    showEndDateToggle={false}
-                    pillPlaceholder="Due Date"
                   />
                 )}
 
                 {(isGoal || isCreateMode) && (
-                  <ColorPicker
+                  <ColorSwatchPicker
+                    size="sm"
+                    aria-label="Color"
+                    listboxLabel="Event color"
+                    className="w-auto"
+                    options={EVENT_COLOR_SWATCHES}
                     value={eventColor}
-                    onChange={(color) => {
+                    onValueChange={(color) => {
+                      if (!isEventColorId(color)) return;
                       setEventColor(color);
                       scheduleAutoSave({ eventColor: color });
                     }}
@@ -738,74 +724,45 @@ function EventFullScreenContent({
                 )}
 
                 {(isGoal || isCreateMode) && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setShowDependencyPicker(!showDependencyPicker)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] text-sm text-[var(--theme-text-default)] transition-colors"
-                    >
-                      <ListChecks size={16} />
-                      <span>{dependencyTask ? dependencyTask.title : "Dependency"}</span>
-                    </button>
-                    {showDependencyPicker && (
-                      <div className="absolute top-full left-0 mt-2 p-2 bg-[var(--theme-elevation-low)] border border-[var(--theme-border-neutral-default)] rounded-lg shadow-lg z-10 min-w-[200px] max-h-[200px] overflow-auto">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDependencyId("");
-                            setShowDependencyPicker(false);
-                            scheduleAutoSave({ dependencyId: "" });
-                          }}
-                          className="w-full text-left px-2 py-1.5 text-sm text-[var(--theme-text-low)] hover:bg-[var(--theme-background-neutral-hover)] rounded"
-                        >
-                          None
-                        </button>
-                        {availableDependencies.map((t) => (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => {
-                              setDependencyId(t.id);
-                              setShowDependencyPicker(false);
-                              scheduleAutoSave({ dependencyId: t.id });
-                            }}
-                            className="w-full text-left px-2 py-1.5 text-sm text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)] rounded truncate"
-                          >
-                            {t.title}
-                          </button>
-                        ))}
-                        {availableDependencies.length === 0 && (
-                          <p className="px-2 py-1.5 text-sm text-[var(--theme-text-low)]">No other events</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  <Combobox
+                    size="sm"
+                    aria-label="Dependency"
+                    placeholder="Dependency"
+                    searchPlaceholder="Search events..."
+                    emptyMessage="No other events"
+                    listboxLabel="Depends on"
+                    clearable
+                    clearLabel="Remove dependency"
+                    wrapperClassName="w-auto min-w-[180px] max-w-[260px]"
+                    options={dependencyOptions}
+                    value={dependencyId || null}
+                    onValueChange={(value) => {
+                      const next = value ?? "";
+                      setDependencyId(next);
+                      scheduleAutoSave({ dependencyId: next });
+                    }}
+                  />
                 )}
 
                 {(isGoal || isCreateMode) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !syncToGoogle;
+                  <Chip
+                    selected={syncToGoogle}
+                    disabled={isSyncingToGoogle}
+                    onSelectedChange={(next) => {
                       setSyncToGoogle(next);
                       scheduleAutoSave({ syncToGoogle: next });
                     }}
-                    disabled={isSyncingToGoogle}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-sm transition-colors ${
-                      syncToGoogle
-                        ? "border-[var(--theme-border-brand)] bg-[var(--theme-background-brand-default)] text-[var(--theme-text-brand)]"
-                        : "border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] text-[var(--theme-text-default)]"
-                    } ${isSyncingToGoogle ? "opacity-50 cursor-not-allowed" : ""}`}
+                    leading={
+                      isSyncingToGoogle ? <Spinner size="xs" aria-hidden /> : <GoogleCalendarIcon size={14} />
+                    }
+                    className="h-8 px-3"
                   >
-                    <GoogleCalendarIcon size={16} />
-                    <span>
-                      {isSyncingToGoogle
-                        ? "Syncing..."
-                        : syncToGoogle
-                          ? "Synced to Google"
-                          : "Sync to Google"}
-                    </span>
-                  </button>
+                    {isSyncingToGoogle
+                      ? "Syncing..."
+                      : syncToGoogle
+                        ? "Synced to Google"
+                        : "Sync to Google"}
+                  </Chip>
                 )}
               </div>
 
@@ -832,67 +789,46 @@ function EventFullScreenContent({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end border-t border-[var(--theme-border-neutral-default)] px-4 sm:px-6 py-3 sm:py-4 flex-shrink-0">
-          <div className="flex items-center gap-2">
-            {isCreateMode ? (
-              <>
-                <Button
-                  htmlType="button"
-                  variant="secondary"
-                  size="small"
-                  onClick={closeEventFullScreen}
-                  disabled={isSaving}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  htmlType="button"
-                  variant="primary"
-                  size="small"
-                  disabled={isSaving || isSyncingToGoogle}
-                  onClick={handleCreate}
-                >
-                  {isSyncingToGoogle ? "Syncing..." : isSaving ? "Creating..." : "Create"}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  htmlType="button"
-                  variant="secondary"
-                  size="small"
-                  onClick={handleClose}
-                  disabled={isSaving}
-                >
-                  Done
-                </Button>
-                <Button
-                  htmlType="button"
-                  variant="primary"
-                  size="small"
-                  disabled={isSaving}
-                  onClick={() => saveChanges()}
-                >
-                  {isSaving ? "Saving..." : "Save"}
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
+        <DialogFooter className="px-4 py-3 sm:px-6 sm:py-4">
+          {isCreateMode ? (
+            <>
+              <Button variant="secondary" size="sm" onClick={closeEventFullScreen} disabled={isSaving}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={isSaving || isSyncingToGoogle}
+                loading={isSaving || isSyncingToGoogle}
+                onClick={handleCreate}
+              >
+                {isSyncingToGoogle ? "Syncing..." : isSaving ? "Creating..." : "Create"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="secondary" size="sm" onClick={handleClose} disabled={isSaving}>
+                Done
+              </Button>
+              <Button size="sm" disabled={isSaving} loading={isSaving} onClick={() => saveChanges()}>
+                {isSaving ? "Saving..." : "Save"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
 
-      {isEditMode && (
-        <ConfirmDialog
-          isOpen={showDeleteConfirm}
-          title={`Delete ${isMilestone ? "Milestone" : "Event"}`}
-          message={`Are you sure you want to delete "${event?.title}"? This action cannot be undone.`}
-          confirmLabel="Delete"
-          cancelLabel="Cancel"
-          onConfirm={handleDelete}
-          onCancel={() => setShowDeleteConfirm(false)}
-          variant="danger"
-        />
-      )}
-    </div>
+        {isEditMode && (
+          <ConfirmDialog
+            open={showDeleteConfirm}
+            onOpenChange={setShowDeleteConfirm}
+            tone="danger"
+            title={`Delete ${isMilestone ? "Milestone" : "Event"}`}
+            description={`Are you sure you want to delete "${event?.title}"? This action cannot be undone.`}
+            confirmLabel="Delete"
+            cancelLabel="Cancel"
+            onConfirm={handleDelete}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

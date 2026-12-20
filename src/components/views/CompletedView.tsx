@@ -7,6 +7,7 @@ import { useUI } from '@/contexts/UIContext';
 import { useView } from '@/contexts/ViewContext';
 import { toDateKey, formatDisplayDate } from '@/lib/dates';
 import { matchesTaskFilters } from '@/lib/filters';
+import { Badge, EmptyState } from '@remos/ui';
 
 type CompletedItem = {
   id: string;
@@ -83,21 +84,18 @@ export function CompletedView() {
 
   if (completedItems.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <div className="text-center text-[var(--theme-text-low)]">
-          <CheckCircle2 className="mx-auto mb-3" size={32} />
-          <p className="text-sm">No completed items yet.</p>
-        </div>
+      <div className="flex h-full items-center justify-center">
+        <EmptyState icon={<CheckCircle2 aria-hidden />} title="No completed items yet." />
       </div>
     );
   }
 
   return (
-    <div className="h-full overflow-auto bg-[var(--theme-elevation-default)]">
+    <div className="h-full overflow-auto">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         {sortedGroupKeys.map((dateKey) => (
           <div key={dateKey} className="space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-wide text-[var(--theme-text-low)]">
+            <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
               {formatDisplayDate(dateKey, 'MMM d, yyyy')}
             </div>
             <div className="space-y-1.5">
@@ -106,24 +104,24 @@ export function CompletedView() {
                   key={item.id}
                   type="button"
                   onClick={() => handleOpen(item)}
-                  className="w-full text-left grid grid-cols-[minmax(0,1fr)_120px_90px] gap-4 px-4 py-3 rounded-md hover:bg-[var(--theme-background-neutral-hover)] transition-colors"
+                  className="grid w-full grid-cols-[minmax(0,1fr)_120px_90px] gap-4 rounded px-4 py-3 text-left transition-colors hover:bg-gray-a3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-[var(--theme-text-default)] truncate">
+                    <div className="truncate text-sm font-medium text-primary">
                       {item.title}
                     </div>
                     {item.parentTitle && (
-                      <div className="text-xs text-[var(--theme-text-low)] truncate">
+                      <div className="truncate text-xs text-secondary">
                         {item.parentTitle}
                       </div>
                     )}
                   </div>
                   <div className="flex items-center">
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--theme-background-neutral-hover)] text-[var(--theme-text-low)]">
+                    <Badge variant="neutral" size="sm">
                       {item.type === 'task' ? 'Task' : 'Milestone'}
-                    </span>
+                    </Badge>
                   </div>
-                  <div className="flex items-center justify-end text-xs text-[var(--theme-text-low)] text-right">
+                  <div className="flex items-center justify-end text-right text-xs text-secondary">
                     {formatTime(item.completedTimestamp)}
                   </div>
                 </button>

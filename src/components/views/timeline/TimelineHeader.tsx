@@ -27,9 +27,9 @@ export const TimelineHeader = memo(function TimelineHeader({
   onHeaderScroll,
 }: TimelineHeaderProps) {
   return (
-    <div className="border-b border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] flex flex-shrink-0">
+    <div className="flex flex-shrink-0 border-b border-subtle bg-gray-2">
       <div
-        className="flex-shrink-0 border-r border-[var(--theme-border-neutral-default)]"
+        className="flex-shrink-0 border-r border-subtle"
         style={{ width: `${leftPanelWidth}px` }}
       />
       <div className="flex-1 overflow-hidden">
@@ -50,7 +50,7 @@ export const TimelineHeader = memo(function TimelineHeader({
                   width: `${Math.max(year.endPos - year.startPos, 120)}px`,
                 }}
               >
-                <span className="text-[11px] font-semibold tracking-wide text-[var(--theme-text-low)]">
+                <span className="text-[11px] font-semibold tracking-wide text-secondary">
                   {year.year}
                 </span>
               </div>
@@ -64,10 +64,11 @@ export const TimelineHeader = memo(function TimelineHeader({
                   width: `${month.endPos - month.startPos}px`,
                 }}
               >
-                <span className="mt-1 text-[11px] font-medium uppercase tracking-wide text-[var(--theme-text-default)] text-center w-full">
+                <span className="mt-1 w-full text-center text-[11px] font-medium uppercase tracking-wide text-primary">
                   {month.label}
                 </span>
-                <div className="mt-2 flex justify-between text-[11px] text-[var(--theme-text-low)] w-full">
+                {/* Inset per month so "31" and the next month's "1" never run together. */}
+                <div className="mt-2 flex w-full justify-between px-1.5 text-[11px] tabular-nums text-secondary">
                   {month.days.map((day) => (
                     <span key={day}>{day}</span>
                   ))}
@@ -77,7 +78,7 @@ export const TimelineHeader = memo(function TimelineHeader({
 
             <div
               ref={hoverHeaderLineRef}
-              className="absolute top-0 bottom-0 w-px bg-[var(--theme-text-low)] pointer-events-none z-10"
+              className="pointer-events-none absolute top-0 bottom-0 z-10 w-px bg-[var(--text-secondary)]"
               style={{ display: 'none', opacity: 0.3 }}
             />
             <div
@@ -87,7 +88,7 @@ export const TimelineHeader = memo(function TimelineHeader({
             >
               <span
                 ref={hoverDateRef}
-                className="text-[10px] font-semibold text-[var(--theme-text-default)] bg-[var(--theme-elevation-low)] px-1.5 py-0.5 rounded border border-[var(--theme-border-neutral-default)] whitespace-nowrap"
+                className="whitespace-nowrap rounded border border-subtle bg-gray-2 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
               />
             </div>
           </div>

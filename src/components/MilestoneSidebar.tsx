@@ -5,9 +5,9 @@ import { Plus, CheckCircle2, Circle, Calendar, X, ChevronLeft, ChevronRight } fr
 import { Task } from "@/types/goals";
 import { useTimeline } from "@/contexts/TimelineContext";
 import { ApiError } from "@/lib/api";
-import { toDateKey, formatDisplayDate, isDateOverdue } from "@/lib/dates";
-import { Button } from "@/components/Button";
-import { DateInput } from "@/components/DateInput";
+import { localEscapeProps } from "@/lib/dialog";
+import { toDateKey, formatDisplayDate, isDateOverdue, parseLocalDate } from "@/lib/dates";
+import { Button, DateInput, EmptyState, IconButton, Input, Tooltip, cn } from "@remos/ui";
 
 interface MilestoneSidebarProps {
   parentId: string;
@@ -89,45 +89,41 @@ export function MilestoneSidebar({
   return (
     <aside
       aria-label="Milestones"
-      className={`flex flex-col h-full border-l border-[var(--theme-border-neutral-default)] flex-shrink-0 ${
+      className={cn(
+        "flex h-full flex-shrink-0 flex-col border-l border-subtle transition-[width] duration-200 motion-reduce:transition-none",
         isCollapsed ? "w-12" : "w-[280px]"
-      } transition-[width] duration-200`}
+      )}
     >
       <div
-        className={`flex items-center justify-between px-4 py-3 border-b border-[var(--theme-border-neutral-default)] ${
-          isCollapsed ? "px-2" : ""
-        }`}
+        className={cn(
+          "flex items-center justify-between border-b border-subtle py-3",
+          isCollapsed ? "px-2" : "px-4"
+        )}
       >
         {!isCollapsed && (
           <>
-            <h3 className="text-sm font-semibold text-[var(--theme-text-default)]">Milestones</h3>
-            <span className="text-xs text-[var(--theme-text-low)]">{milestones.length}</span>
+            <h3 className="text-sm font-semibold text-primary">Milestones</h3>
+            <span className="ml-auto mr-2 text-xs tabular-nums text-secondary">{milestones.length}</span>
           </>
         )}
-        <button
-          type="button"
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`p-1 rounded hover:bg-[var(--theme-background-neutral-hover)] transition-colors ${
-            isCollapsed ? "mx-auto" : ""
-          }`}
-          title={isCollapsed ? "Expand milestones" : "Collapse milestones"}
-          aria-label={isCollapsed ? "Expand milestones" : "Collapse milestones"}
-          aria-expanded={!isCollapsed}
-        >
-          {isCollapsed ? (
-            <ChevronLeft size={16} className="text-[var(--theme-text-default)]" />
-          ) : (
-            <ChevronRight size={16} className="text-[var(--theme-text-default)]" />
-          )}
-        </button>
+        <Tooltip content={isCollapsed ? "Expand milestones" : "Collapse milestones"}>
+          <IconButton
+            variant="ghost"
+            size="sm"
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className={isCollapsed ? "mx-auto" : undefined}
+            aria-label={isCollapsed ? "Expand milestones" : "Collapse milestones"}
+            aria-expanded={!isCollapsed}
+          >
+            {isCollapsed ? <ChevronLeft aria-hidden /> : <ChevronRight aria-hidden />}
+          </IconButton>
+        </Tooltip>
       </div>
 
       {!isCollapsed && (
         <div className="flex-1 overflow-y-auto">
           {sortedMilestones.length === 0 && !isAdding ? (
-            <div className="px-4 py-6 text-center">
-              <p className="text-sm text-[var(--theme-text-low)]">No milestones yet</p>
-            </div>
+            <EmptyState size="sm" description="No milestones yet" />
           ) : (
             <div className="py-2">
               {sortedMilestones.map((milestone) => {
@@ -140,34 +136,29 @@ export function MilestoneSidebar({
                     key={milestone.id}
                     type="button"
                     onClick={() => onMilestoneClick(milestone)}
-                    className="w-full px-4 py-2.5 flex items-start gap-3 hover:bg-[var(--theme-background-neutral-hover)] transition-colors text-left"
+                    className="flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-gray-a3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
                   >
                     <div className="flex-shrink-0 mt-0.5">
                       {isCompleted ? (
-                        <CheckCircle2 size={16} className="text-emerald-500" />
+                        <CheckCircle2 aria-label="Completed" size={16} className="text-success-text" />
                       ) : (
-                        <Circle size={16} className="text-[var(--theme-text-low)]" />
+                        <Circle aria-hidden size={16} className="text-tertiary" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p
-                        className={`text-sm font-medium truncate ${
-                          isCompleted
-                            ? "text-[var(--theme-text-low)] line-through"
-                            : "text-[var(--theme-text-default)]"
-                        }`}
+                        className={cn(
+                          "truncate text-sm font-medium",
+                          isCompleted ? "text-secondary line-through" : "text-primary"
+                        )}
                       >
                         {milestone.title}
                       </p>
                       {formattedDate && (
                         <div className="flex items-center gap-1.5 mt-1">
-                          <Calendar size={12} className="text-[var(--theme-text-low)]" />
+                          <Calendar aria-hidden size={12} className="text-secondary" />
                           <span
-                            className={`text-xs ${
-                              overdue
-                                ? "text-[var(--theme-text-danger)]"
-                                : "text-[var(--theme-text-low)]"
-                            }`}
+                            className={cn("text-xs", overdue ? "text-danger-text" : "text-secondary")}
                           >
                             {formattedDate}
                           </span>
@@ -181,14 +172,20 @@ export function MilestoneSidebar({
           )}
 
           {isAdding && (
-            <div className="px-4 py-3 border-t border-[var(--theme-border-neutral-default)]">
-              {error && <p className="text-xs text-[var(--theme-text-danger)] mb-2">{error}</p>}
-              <input
+            <div className="border-t border-subtle px-4 py-3">
+              {error && (
+                <p role="alert" className="mb-2 text-xs text-danger-text">
+                  {error}
+                </p>
+              )}
+              <Input
+                {...localEscapeProps}
+                size="sm"
+                aria-label="Milestone title"
                 type="text"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Milestone title"
-                className="w-full px-3 py-2 text-sm bg-[var(--theme-background-input-default)] border border-[var(--theme-border-neutral-default)] rounded-lg text-[var(--theme-text-default)] placeholder:text-[var(--theme-text-low)] focus:outline-none focus:border-[var(--theme-border-neutral-high)]"
                 autoFocus
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
@@ -203,43 +200,42 @@ export function MilestoneSidebar({
                 }}
               />
               <div className="mt-2">
-                <DateInput value={newDueDate} onChange={setNewDueDate} placeholder="Due date" />
+                <DateInput
+                  size="sm"
+                  aria-label="Due date"
+                  placeholder="Due date"
+                  value={parseLocalDate(newDueDate)}
+                  onValueChange={(date) => setNewDueDate(toDateKey(date) ?? "")}
+                />
               </div>
               <div className="flex items-center gap-2 mt-3">
                 <Button
-                  htmlType="button"
-                  variant="primary"
-                  size="small"
+                  size="sm"
                   onClick={handleAddMilestone}
                   disabled={isSubmitting}
+                  loading={isSubmitting}
                   className="flex-1"
                 >
                   {isSubmitting ? "Adding..." : "Add"}
                 </Button>
-                <Button
-                  htmlType="button"
-                  variant="secondary"
-                  size="small"
+                <IconButton
+                  size="md"
                   onClick={handleCancel}
                   disabled={isSubmitting}
-                  kind="icon-button"
-                  icon={<X size={14} />}
                   aria-label="Cancel"
-                />
+                >
+                  <X aria-hidden />
+                </IconButton>
               </div>
             </div>
           )}
 
           {!isAdding && (
-            <div className="px-4 py-3 border-t border-[var(--theme-border-neutral-default)]">
-              <button
-                type="button"
-                onClick={() => setIsAdding(true)}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-[var(--theme-text-default)] bg-[var(--theme-background-neutral-default)] hover:bg-[var(--theme-background-neutral-hover)] border border-[var(--theme-border-neutral-default)] rounded-lg transition-colors"
-              >
-                <Plus size={16} />
+            <div className="border-t border-subtle px-4 py-3">
+              <Button variant="tertiary" size="sm" className="w-full" onClick={() => setIsAdding(true)}>
+                <Plus aria-hidden className="size-4" />
                 Add milestone
-              </button>
+              </Button>
             </div>
           )}
         </div>
