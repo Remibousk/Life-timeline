@@ -5,6 +5,7 @@ import {
   getThemeInitScript,
   getThemeLookPreset,
   isThemeSettings,
+  matchThemeLookPreset,
   parseStoredTheme,
   resolveThemeCssVars,
   THEME_STORAGE_KEY,
@@ -67,6 +68,10 @@ describe('LIFE_DEFAULT_THEME', () => {
       accent: { mode: 'preset', presetId: 'coral' },
       neutral: { lightPaletteId: 'paper', darkPaletteId: 'forest' },
     });
+  });
+
+  it('matches the paired morning-press-forest preset so the picker does not show Custom', () => {
+    expect(matchThemeLookPreset(LIFE_DEFAULT_THEME)?.id).toBe('morning-press-forest');
   });
 
   it('equals the default PR #9 seeded into storage, so seeded users see no change', () => {

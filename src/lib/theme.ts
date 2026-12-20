@@ -18,10 +18,8 @@ import {
   type ThemeSettings,
 } from '@remos/ui/theme/script';
 
-export const LIFE_DEFAULT_THEME: ThemeSettings = {
-  ...getThemeLookPreset('morning-press').settings,
-  mode: 'system',
-};
+export const LIFE_DEFAULT_THEME: ThemeSettings =
+  getThemeLookPreset('morning-press-forest').settings;
 
 /** Pre-Remos LifeTimeline storage key that held `'light' | 'dark' | 'system'`. */
 export const LEGACY_THEME_STORAGE_KEY = 'theme';
