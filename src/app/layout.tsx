@@ -15,6 +15,7 @@ import { UIProvider } from "@/contexts/UIContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { remosClerkAppearance } from "@/lib/clerk-appearance";
 import { getLegacyThemeMigrationScript, LIFE_DEFAULT_THEME } from "@/lib/theme";
+import { AgentationToolbar } from "@/components/AgentationToolbar";
 
 // Remos font presets resolve `--font-sans` to one of these variables at
 // runtime. Inter is the default (Morning Press); the others only download
@@ -88,6 +89,7 @@ export default function RootLayout({
               </ViewProvider>
             </TimelineProvider>
           </ThemeProvider>
+          {process.env.NODE_ENV === "development" && <AgentationToolbar />}
         </body>
       </html>
     </ClerkProvider>
