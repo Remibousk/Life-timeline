@@ -14,7 +14,7 @@ import { ViewProvider } from "@/contexts/ViewContext";
 import { UIProvider } from "@/contexts/UIContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { remosClerkAppearance } from "@/lib/clerk-appearance";
-import { getThemeSeedScript, LIFE_DEFAULT_THEME } from "@/lib/theme";
+import { getLegacyThemeMigrationScript, LIFE_DEFAULT_THEME } from "@/lib/theme";
 
 // Remos font presets resolve `--font-sans` to one of these variables at
 // runtime. Inter is the default (Morning Press); the others only download
@@ -57,10 +57,13 @@ export const metadata: Metadata = {
   description: "Plan and track your life goals and milestones",
 };
 
-// Seed LifeTimeline's default (System, Morning Press / Forest) before the
-// Remos pre-paint script reads storage, so first paint is FOUC-free.
+// Blocking pre-paint theme script. With nothing stored it paints
+// LifeTimeline's default (System: Morning Press light / Forest dark) without
+// writing to storage; <ThemeProvider> gets the same default so the first
+// render matches. The legacy step only carries over a pre-Remos Light/Dark
+// choice.
 const themeScripts = [
-  getThemeSeedScript(),
+  getLegacyThemeMigrationScript(),
   getThemeInitScript({ defaultTheme: LIFE_DEFAULT_THEME }),
 ].join("");
 
@@ -78,7 +81,7 @@ export default function RootLayout({
           <script dangerouslySetInnerHTML={{ __html: themeScripts }} />
         </head>
         <body className="antialiased">
-          <ThemeProvider>
+          <ThemeProvider defaultTheme={LIFE_DEFAULT_THEME}>
             <TimelineProvider>
               <ViewProvider>
                 <UIProvider>{children}</UIProvider>
