@@ -1,8 +1,8 @@
 import type { Preview, ReactRenderer } from '@storybook/nextjs-vite';
 import type { DecoratorFunction } from 'storybook/internal/types';
-import React, { useEffect } from 'react';
-import { applyThemeCssVars } from '@remos/ui/theme/script';
+import React from 'react';
 import '../src/app/globals.css';
+import { ThemeProvider } from '../src/contexts/ThemeContext';
 import { LIFE_DEFAULT_THEME } from '../src/lib/theme';
 
 function ThemeWrapper({
@@ -12,26 +12,26 @@ function ThemeWrapper({
   theme: string;
   children: React.ReactNode;
 }) {
-  useEffect(() => {
-    // Same engine the app uses: Remos writes `.dark`, data attributes and
-    // every CSS variable that remos-bridge.css maps onto `--theme-*`.
-    applyThemeCssVars(
-      document.documentElement,
-      { ...LIFE_DEFAULT_THEME, mode: theme === 'dark' ? 'dark' : 'light' }
-    );
-  }, [theme]);
-
+  // Same provider the app uses. The toolbar only swaps the in-memory
+  // default, so nothing is written to storage; a theme picked in a story's
+  // ProfileMenu (saved to Storybook's localStorage) still takes precedence.
   return React.createElement(
-    'div',
+    ThemeProvider,
     {
-      style: {
-        padding: '2rem',
-        backgroundColor: 'var(--theme-elevation-default)',
-        minHeight: '100vh',
-        transition: 'background-color 0.2s ease',
-      },
+      defaultTheme: { ...LIFE_DEFAULT_THEME, mode: theme === 'dark' ? 'dark' : 'light' },
     },
-    children
+    React.createElement(
+      'div',
+      {
+        style: {
+          padding: '2rem',
+          backgroundColor: 'var(--theme-elevation-default)',
+          minHeight: '100vh',
+          transition: 'background-color 0.2s ease',
+        },
+      },
+      children
+    )
   );
 }
 

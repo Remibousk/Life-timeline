@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^6.36.10",
-    "@remos/ui": "github:Remibousk/remos-ui#Remibousk/remibousk/tier-3-composites",
+    "@remos/ui": "github:Remibousk/remos-ui#Remibousk/remibousk/theme-default-no-flash",
     "@tiptap/extension-link": "^3.15.3",
     "@tiptap/extension-placeholder": "^3.15.3",
     "@tiptap/pm": "^3.15.3",
