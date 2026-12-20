@@ -1,107 +1,134 @@
 'use client';
 
-import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useCallback,
-  useMemo,
-  useSyncExternalStore,
-  ReactNode,
-} from 'react';
+import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  applyThemeCssVars,
+  DEFAULT_THEME_SETTINGS,
+  parseStoredTheme,
+  setTheme as setRemosTheme,
+  THEME_STORAGE_KEY,
+  useSettings,
+  type ThemeAppearance,
+  type ThemeSettings,
+} from '@remos/ui/theme';
+import { LIFE_DEFAULT_THEME } from '@/lib/theme';
 
-type Theme = 'light' | 'dark' | 'system';
-type ResolvedTheme = 'light' | 'dark';
+/**
+ * LifeTimeline's binding to the Remos UI theme engine.
+ *
+ * The Remos store (`@remos/ui/theme`) is the single source of truth: it owns
+ * persistence, cross-tab sync and every CSS variable. The theme controls in
+ * ProfileMenu (`useThemeSwitcherControls`) read and write the same store.
+ *
+ * Why not render Remos's own `<ThemeProvider>`? In the current remos-ui
+ * branch it (a) hydrates with Remos's built-in default before reading
+ * storage and (b) resolves "system" to dark on its first effect. On a
+ * light-mode OS that paints two dark frames on every load. This provider
+ * does the same two jobs (hydrate the store, sync <html>) but reads
+ * `matchMedia` at effect time and skips the pre-hydration pass. Swap back
+ * to `<ThemeProvider>` from `@remos/ui/theme` once that's fixed upstream.
+ */
 
-interface ThemeContextType {
-  theme: Theme;
-  resolvedTheme: ResolvedTheme;
-  setTheme: (theme: Theme) => void;
-}
+const DARK_QUERY = '(prefers-color-scheme: dark)';
 
-const THEME_STORAGE_KEY = 'theme';
-const THEME_STORAGE_EVENT = 'life-timeline:theme-storage-change';
-
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
-
-function getThemeSnapshot(): Theme {
-  if (typeof window === 'undefined') return 'system';
+function readStoredTheme(): ThemeSettings | null {
   try {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark' || saved === 'system') {
-      return saved;
-    }
+    return parseStoredTheme(window.localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
-    // Ignore storage access errors
+    return null;
   }
-  return 'system';
 }
 
-function subscribeToTheme(onStoreChange: () => void) {
-  if (typeof window === 'undefined') return () => {};
-  const handleChange = () => onStoreChange();
-  window.addEventListener('storage', handleChange);
-  window.addEventListener(THEME_STORAGE_EVENT, handleChange);
-  return () => {
-    window.removeEventListener('storage', handleChange);
-    window.removeEventListener(THEME_STORAGE_EVENT, handleChange);
-  };
+function getSystemAppearance(): ThemeAppearance {
+  return typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia(DARK_QUERY).matches
+    ? 'dark'
+    : 'light';
 }
 
-function getSystemThemeSnapshot(): ResolvedTheme {
-  if (typeof window === 'undefined' || !window.matchMedia) return 'light';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+function subscribeToSystemAppearance(onChange: () => void) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  const query = window.matchMedia(DARK_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
 }
 
-function subscribeToSystemTheme(onStoreChange: () => void) {
-  if (typeof window === 'undefined' || !window.matchMedia) return () => {};
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-  mediaQuery.addEventListener('change', onStoreChange);
-  return () => mediaQuery.removeEventListener('change', onStoreChange);
+function useSystemAppearance(): ThemeAppearance {
+  return useSyncExternalStore(
+    subscribeToSystemAppearance,
+    getSystemAppearance,
+    (): ThemeAppearance => 'light'
+  );
+}
+
+function ThemeRootSync() {
+  const { theme } = useSettings();
+
+  useEffect(() => {
+    // Until hydrated, the Remos store returns its built-in default object
+    // (imported from the same `@remos/ui/theme` bundle, so identity holds).
+    // Load the persisted (or seeded) theme instead of applying that default:
+    // the blocking script already painted the right theme. `setTheme` also
+    // refreshes Remos's CSS-var cache so the next load takes the fast path.
+    // Comparing by identity (not a ref) keeps StrictMode's effect replay and
+    // a cross-tab "storage cleared" reset on the LifeTimeline default.
+    if (theme === DEFAULT_THEME_SETTINGS) {
+      setRemosTheme(readStoredTheme() ?? LIFE_DEFAULT_THEME);
+      return;
+    }
+
+    const root = document.documentElement;
+    if (theme.mode !== 'system') {
+      applyThemeCssVars(root, theme, theme.mode);
+      return;
+    }
+    const query = window.matchMedia(DARK_QUERY);
+    const apply = () => applyThemeCssVars(root, theme, query.matches ? 'dark' : 'light');
+    apply();
+    query.addEventListener('change', apply);
+    return () => query.removeEventListener('change', apply);
+  }, [theme]);
+
+  return null;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const theme = useSyncExternalStore(
-    subscribeToTheme,
-    getThemeSnapshot,
-    (): Theme => 'system'
+  return (
+    <>
+      <ThemeRootSync />
+      {children}
+    </>
   );
-  const systemTheme = useSyncExternalStore(
-    subscribeToSystemTheme,
-    getSystemThemeSnapshot,
-    (): ResolvedTheme => 'light'
-  );
-
-  const resolvedTheme: ResolvedTheme = theme === 'system' ? systemTheme : theme;
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-theme', resolvedTheme);
-    root.classList.remove('light', 'dark');
-    root.classList.add(resolvedTheme);
-  }, [resolvedTheme]);
-
-  const setTheme = useCallback((newTheme: Theme) => {
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, newTheme);
-    } catch {
-      // Ignore storage write errors
-    }
-    window.dispatchEvent(new Event(THEME_STORAGE_EVENT));
-  }, []);
-
-  const value = useMemo<ThemeContextType>(
-    () => ({ theme, resolvedTheme, setTheme }),
-    [theme, resolvedTheme, setTheme]
-  );
-
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-export function useTheme() {
-  const context = useContext(ThemeContext);
-  if (context === undefined) {
-    throw new Error('useTheme must be used within a ThemeProvider');
-  }
-  return context;
+type Theme = ThemeSettings['mode'];
+
+interface ThemeContextType {
+  theme: Theme;
+  resolvedTheme: ThemeAppearance;
+  setTheme: (theme: Theme) => void;
+}
+
+/**
+ * LifeTimeline's original `useTheme()` signature, now backed by the Remos
+ * store. Setting the mode keeps the rest of the Remos theme (preset,
+ * accent, background, font, radius) intact.
+ */
+export function useTheme(): ThemeContextType {
+  const { theme } = useSettings();
+  const systemAppearance = useSystemAppearance();
+
+  const setMode = useCallback(
+    (mode: Theme) => setRemosTheme({ ...theme, mode }),
+    [theme]
+  );
+
+  return {
+    theme: theme.mode,
+    resolvedTheme: theme.mode === 'system' ? systemAppearance : theme.mode,
+    setTheme: setMode,
+  };
 }

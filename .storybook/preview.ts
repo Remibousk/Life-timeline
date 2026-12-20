@@ -1,7 +1,9 @@
 import type { Preview, ReactRenderer } from '@storybook/nextjs-vite';
 import type { DecoratorFunction } from 'storybook/internal/types';
 import React, { useEffect } from 'react';
+import { applyThemeCssVars } from '@remos/ui/theme/script';
 import '../src/app/globals.css';
+import { LIFE_DEFAULT_THEME } from '../src/lib/theme';
 
 function ThemeWrapper({
   theme,
@@ -11,10 +13,12 @@ function ThemeWrapper({
   children: React.ReactNode;
 }) {
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    return () => {
-      document.documentElement.setAttribute('data-theme', 'light');
-    };
+    // Same engine the app uses: Remos writes `.dark`, data attributes and
+    // every CSS variable that remos-bridge.css maps onto `--theme-*`.
+    applyThemeCssVars(
+      document.documentElement,
+      { ...LIFE_DEFAULT_THEME, mode: theme === 'dark' ? 'dark' : 'light' }
+    );
   }, [theme]);
 
   return React.createElement(
