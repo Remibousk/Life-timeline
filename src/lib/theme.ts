@@ -30,9 +30,12 @@ export const LEGACY_THEME_STORAGE_KEY = 'theme';
  * Blocking script that must run before `getThemeInitScript()`.
  *
  * Carries over an explicit Light/Dark choice from the pre-Remos theme menu
- * (`localStorage.theme`). It writes only `{ mode }`: Remos fills every other
- * field from `defaultTheme`. Visitors without a legacy choice (or with
- * `'system'`, which is the default anyway) get no storage write at all.
+ * (`localStorage.theme`). It writes only `{ mode }` before first paint; on
+ * mount Remos's `ThemeHydrator` normalizes that partial into the full
+ * `defaultTheme` and populates its vars cache, freezing migrated Light/Dark
+ * users on that choice. Visitors without a legacy choice (or with `'system'`,
+ * which is the default anyway) get no storage write at all and continue to
+ * pick up future default theme changes.
  */
 export function getLegacyThemeMigrationScript(): string {
   const config = JSON.stringify({

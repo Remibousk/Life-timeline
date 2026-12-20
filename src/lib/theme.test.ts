@@ -100,9 +100,11 @@ describe('pre-paint head scripts', () => {
   });
 
   it('honours a mode carried over from the pre-Remos menu', () => {
-    const { el, classes } = runHeadScripts({ [LEGACY_THEME_STORAGE_KEY]: 'dark' }, false);
+    const { el, classes, vars } = runHeadScripts({ [LEGACY_THEME_STORAGE_KEY]: 'dark' }, false);
     expect(el.dataset.themeAppearance).toBe('dark');
     expect(classes.has('dark')).toBe(true);
+    const expected = resolveThemeCssVars({ ...LIFE_DEFAULT_THEME, mode: 'dark' }, 'dark');
+    expect(vars.get('--gray-1')).toBe(expected['--gray-1']);
   });
 });
 

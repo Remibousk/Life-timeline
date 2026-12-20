@@ -1,6 +1,7 @@
 import type { Preview, ReactRenderer } from '@storybook/nextjs-vite';
 import type { DecoratorFunction } from 'storybook/internal/types';
-import React from 'react';
+import React, { useEffect } from 'react';
+import { THEME_STORAGE_KEY, THEME_VARS_CACHE_KEY } from '@remos/ui/theme/script';
 import '../src/app/globals.css';
 import { ThemeProvider } from '../src/contexts/ThemeContext';
 import { LIFE_DEFAULT_THEME } from '../src/lib/theme';
@@ -12,9 +13,22 @@ function ThemeWrapper({
   theme: string;
   children: React.ReactNode;
 }) {
-  // Same provider the app uses. The toolbar only swaps the in-memory
-  // default, so nothing is written to storage; a theme picked in a story's
-  // ProfileMenu (saved to Storybook's localStorage) still takes precedence.
+  // Remos prioritizes stored themes over defaultTheme. Clear any theme saved
+  // by a story's ProfileMenu whenever a story mounts or the toolbar toggles so
+  // the Light/Dark toolbar control always wins, while in-story ProfileMenu
+  // interactions still work live until the next toggle or story switch.
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+      window.localStorage.removeItem(THEME_VARS_CACHE_KEY);
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: null })
+      );
+    } catch {
+      // Ignore storage access errors in restricted preview frames.
+    }
+  }, [theme]);
+
   return React.createElement(
     ThemeProvider,
     {
