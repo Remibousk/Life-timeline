@@ -5,8 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth, useSignIn } from '@clerk/nextjs';
 import { ArrowLeft, Loader2, Mail } from 'lucide-react';
-import { Button } from '@/components/Button';
-import { Input } from '@/components/Input';
+import { Button, Field, Input, Separator } from '@remos/ui';
 import { AuthShell } from '@/components/auth/AuthShell';
 import {
   AuthAlert,
@@ -555,7 +554,7 @@ export function LoginForm() {
           Don&apos;t have an account?{' '}
           <Link
             href={signupHref}
-            className="font-medium text-[var(--theme-text-brand)] transition-opacity hover:underline hover:opacity-90"
+            className="font-medium text-accent transition-opacity hover:underline hover:opacity-90"
           >
             Sign up
           </Link>
@@ -574,29 +573,29 @@ export function LoginForm() {
               disabled={isSubmitting}
             />
 
-            <div
-              className="my-1 h-px w-full bg-[var(--theme-border-neutral-default)]"
-              role="separator"
-            />
+            <Separator className="my-1" />
 
             <form onSubmit={handleFormSubmit} className="flex flex-col gap-3" noValidate>
-              <Input
-                aria-label="Email address"
-                type="email"
-                name="email"
-                placeholder="Email address"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (fieldErrors.email) {
-                    setFieldErrors((prev) => ({ ...prev, email: '' }));
-                  }
-                }}
-                error={fieldErrors.email}
-                disabled={busy}
-                required
-              />
+              <Field error={fieldErrors.email || undefined}>
+                <Input
+                  aria-label="Email address"
+                  size="lg"
+                  type="email"
+                  name="email"
+                  placeholder="Email address"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) {
+                      setFieldErrors((prev) => ({ ...prev, email: '' }));
+                    }
+                  }}
+                  disabled={busy}
+                  required
+                  className="text-sm"
+                />
+              </Field>
 
               <div className="flex flex-col gap-1.5">
                 <PasswordInput
@@ -622,7 +621,7 @@ export function LoginForm() {
                       clearFeedback();
                       setStep('forgot_password');
                     }}
-                    className="rounded text-xs font-medium text-[var(--theme-text-low)] transition-colors hover:text-[var(--theme-text-brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-border-brand)]"
+                    className="rounded text-xs font-medium text-secondary transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   >
                     Forgot password?
                   </button>
@@ -630,19 +629,16 @@ export function LoginForm() {
               </div>
 
               <Button
-                htmlType="submit"
-                variant="primary"
-                size="large"
+                type="submit"
+                variant="default"
                 disabled={busy}
-                className="mt-1 w-full"
-                icon={
-                  isSubmitting ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : !hasPassword ? (
-                    <Mail size={16} />
-                  ) : undefined
-                }
+                className="mt-1 h-10 w-full text-sm"
               >
+                {isSubmitting ? (
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                ) : !hasPassword ? (
+                  <Mail size={16} aria-hidden="true" />
+                ) : null}
                 {isSubmitting
                   ? hasPassword
                     ? 'Signing in...'
@@ -667,45 +663,47 @@ export function LoginForm() {
 
         {step === 'forgot_password' && (
           <form onSubmit={handleForgotPasswordSubmit} className="flex flex-col gap-4" noValidate>
-            <Input
-              aria-label="Email address"
-              type="email"
-              name="reset-email"
-              placeholder="Email address"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (fieldErrors.email) {
-                  setFieldErrors((prev) => ({ ...prev, email: '' }));
-                }
-              }}
-              error={fieldErrors.email}
-              disabled={busy}
-              autoFocus
-              required
-            />
+            <Field error={fieldErrors.email || undefined}>
+              <Input
+                aria-label="Email address"
+                size="lg"
+                type="email"
+                name="reset-email"
+                placeholder="Email address"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) {
+                    setFieldErrors((prev) => ({ ...prev, email: '' }));
+                  }
+                }}
+                disabled={busy}
+                autoFocus
+                required
+                className="text-sm"
+              />
+            </Field>
 
             <Button
-              htmlType="submit"
-              variant="primary"
-              size="large"
+              type="submit"
+              variant="default"
               disabled={busy}
-              className="mt-1 w-full"
-              icon={isSubmitting ? <Loader2 size={16} className="animate-spin" /> : undefined}
+              className="mt-1 h-10 w-full text-sm"
             >
+              {isSubmitting && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Sending code...' : 'Send reset code'}
             </Button>
 
             <Button
-              htmlType="button"
-              variant="text-subtle"
-              size="medium"
+              type="button"
+              variant="ghost"
+              size="sm"
               onClick={resetToForm}
               disabled={isSubmitting}
               className="w-full"
-              icon={<ArrowLeft size={15} />}
             >
+              <ArrowLeft size={15} aria-hidden="true" />
               Back to sign in
             </Button>
           </form>
@@ -745,13 +743,12 @@ export function LoginForm() {
             />
 
             <Button
-              htmlType="submit"
-              variant="primary"
-              size="large"
+              type="submit"
+              variant="default"
               disabled={busy}
-              className="mt-1 w-full"
-              icon={isSubmitting ? <Loader2 size={16} className="animate-spin" /> : undefined}
+              className="mt-1 h-10 w-full text-sm"
             >
+              {isSubmitting && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Updating password...' : 'Reset password'}
             </Button>
 
@@ -759,7 +756,7 @@ export function LoginForm() {
               <button
                 type="button"
                 onClick={resetToForm}
-                className="inline-flex items-center gap-1 font-medium text-[var(--theme-text-low)] transition-colors hover:text-[var(--theme-text-default)]"
+                className="inline-flex items-center gap-1 font-medium text-secondary transition-colors hover:text-primary"
               >
                 <ArrowLeft size={13} />
                 Back to sign in
@@ -769,7 +766,7 @@ export function LoginForm() {
                 type="button"
                 onClick={handleResendCode}
                 disabled={resendCooldown > 0 || isSubmitting}
-                className="font-medium text-[var(--theme-text-brand)] transition-opacity hover:underline disabled:cursor-not-allowed disabled:text-[var(--theme-text-disabled)] disabled:no-underline"
+                className="font-medium text-accent transition-opacity hover:underline disabled:cursor-not-allowed disabled:text-disabled disabled:no-underline"
               >
                 {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
               </button>
@@ -801,13 +798,12 @@ export function LoginForm() {
             />
 
             <Button
-              htmlType="submit"
-              variant="primary"
-              size="large"
+              type="submit"
+              variant="default"
               disabled={busy}
-              className="mt-1 w-full"
-              icon={isSubmitting ? <Loader2 size={16} className="animate-spin" /> : undefined}
+              className="mt-1 h-10 w-full text-sm"
             >
+              {isSubmitting && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Verifying...' : 'Verify and sign in'}
             </Button>
 
@@ -815,7 +811,7 @@ export function LoginForm() {
               <button
                 type="button"
                 onClick={resetToForm}
-                className="inline-flex items-center gap-1 font-medium text-[var(--theme-text-low)] transition-colors hover:text-[var(--theme-text-default)]"
+                className="inline-flex items-center gap-1 font-medium text-secondary transition-colors hover:text-primary"
               >
                 <ArrowLeft size={13} />
                 Back to sign in
@@ -826,7 +822,7 @@ export function LoginForm() {
                   type="button"
                   onClick={handleResendCode}
                   disabled={resendCooldown > 0 || isSubmitting}
-                  className="font-medium text-[var(--theme-text-brand)] transition-opacity hover:underline disabled:cursor-not-allowed disabled:text-[var(--theme-text-disabled)] disabled:no-underline"
+                  className="font-medium text-accent transition-opacity hover:underline disabled:cursor-not-allowed disabled:text-disabled disabled:no-underline"
                 >
                   {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
                 </button>

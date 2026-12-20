@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useClerk } from '@clerk/nextjs';
 import { EmailLinkErrorCodeStatus, isEmailLinkError } from '@clerk/nextjs/errors';
 import { CheckCircle2, Loader2, MailX } from 'lucide-react';
-import { Button } from '@/components/Button';
+import { Button } from '@remos/ui';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { AuthAlert } from '@/components/auth/AuthPrimitives';
 import { buildAuthLink, getSafeRedirectUrl } from '@/components/auth/authUtils';
@@ -92,42 +92,40 @@ export function EmailLinkVerifyView({ mode }: EmailLinkVerifyViewProps) {
           role="status"
           aria-live="polite"
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)]">
-            <Loader2 size={22} className="animate-spin text-[var(--theme-icon-brand)]" />
+          <div className="flex h-12 w-12 items-center justify-center rounded border border-subtle bg-surface">
+            <Loader2 size={22} className="animate-spin text-accent" aria-hidden="true" />
           </div>
-          <p className="text-xs text-[var(--theme-text-low)]">One moment...</p>
+          <p className="text-xs text-secondary">One moment...</p>
         </div>
       )}
 
       {status === 'verified_other_device' && (
         <div className="flex flex-col items-center gap-5 py-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--theme-border-success)] bg-[var(--theme-background-success-default)]">
-            <CheckCircle2 size={22} className="text-[var(--theme-icon-success)]" />
+          <div className="flex h-12 w-12 items-center justify-center rounded border border-success-border bg-success-bg">
+            <CheckCircle2 size={22} className="text-success-solid" aria-hidden="true" />
           </div>
-          <p className="text-sm leading-relaxed text-[var(--theme-text-default)]">
+          <p className="text-sm leading-relaxed text-primary">
             Your original tab will sign in automatically, or you can continue right here.
           </p>
-          <Link href={safeRedirectUrl} className="w-full">
-            <Button variant="primary" size="large" className="w-full">
-              Continue to Life Timeline
-            </Button>
-          </Link>
+          <Button asChild className="h-10 w-full text-sm">
+            <Link href={safeRedirectUrl}>Continue to Life Timeline</Link>
+          </Button>
         </div>
       )}
 
       {(status === 'expired' || status === 'failed') && (
         <div className="flex flex-col gap-5">
           <div className="flex justify-center pt-1">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--theme-border-danger)] bg-[var(--theme-background-danger-default)]">
-              <MailX size={22} className="text-[var(--theme-icon-danger)]" />
+            <div className="flex h-12 w-12 items-center justify-center rounded border border-danger-border bg-danger-bg">
+              <MailX size={22} className="text-danger-solid" aria-hidden="true" />
             </div>
           </div>
           {errorMessage && <AuthAlert variant="error" message={errorMessage} />}
-          <Link href={retryHref} className="w-full">
-            <Button variant="primary" size="large" className="w-full">
+          <Button asChild className="h-10 w-full text-sm">
+            <Link href={retryHref}>
               {mode === 'login' ? 'Back to sign in' : 'Back to sign up'}
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       )}
     </AuthShell>

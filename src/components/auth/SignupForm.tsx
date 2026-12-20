@@ -5,8 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth, useSignUp } from '@clerk/nextjs';
 import { ArrowLeft, Loader2, Mail } from 'lucide-react';
-import { Button } from '@/components/Button';
-import { Input } from '@/components/Input';
+import { Button, Field, Input, Separator } from '@remos/ui';
 import { AuthShell } from '@/components/auth/AuthShell';
 import {
   AuthAlert,
@@ -302,7 +301,7 @@ export function SignupForm() {
           Already have an account?{' '}
           <Link
             href={loginHref}
-            className="font-medium text-[var(--theme-text-brand)] transition-opacity hover:underline hover:opacity-90"
+            className="font-medium text-accent transition-opacity hover:underline hover:opacity-90"
           >
             Sign in
           </Link>
@@ -321,29 +320,29 @@ export function SignupForm() {
               disabled={isSubmitting}
             />
 
-            <div
-              className="my-1 h-px w-full bg-[var(--theme-border-neutral-default)]"
-              role="separator"
-            />
+            <Separator className="my-1" />
 
             <form onSubmit={handleDetailsSubmit} className="flex flex-col gap-3" noValidate>
-              <Input
-                aria-label="Email address"
-                type="email"
-                name="email"
-                placeholder="Email address"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (fieldErrors.email) {
-                    setFieldErrors((prev) => ({ ...prev, email: '' }));
-                  }
-                }}
-                error={fieldErrors.email}
-                disabled={busy}
-                required
-              />
+              <Field error={fieldErrors.email || undefined}>
+                <Input
+                  aria-label="Email address"
+                  size="lg"
+                  type="email"
+                  name="email"
+                  placeholder="Email address"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) {
+                      setFieldErrors((prev) => ({ ...prev, email: '' }));
+                    }
+                  }}
+                  disabled={busy}
+                  required
+                  className="text-sm"
+                />
+              </Field>
 
               <PasswordInput
                 aria-label="Password (optional)"
@@ -365,19 +364,16 @@ export function SignupForm() {
               <div id="clerk-captcha" className="empty:hidden" />
 
               <Button
-                htmlType="submit"
-                variant="primary"
-                size="large"
+                type="submit"
+                variant="default"
                 disabled={busy}
-                className="mt-1 w-full"
-                icon={
-                  isSubmitting ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : !hasPassword ? (
-                    <Mail size={16} />
-                  ) : undefined
-                }
+                className="mt-1 h-10 w-full text-sm"
               >
+                {isSubmitting ? (
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                ) : !hasPassword ? (
+                  <Mail size={16} aria-hidden="true" />
+                ) : null}
                 {isSubmitting
                   ? hasPassword
                     ? 'Creating account...'
@@ -422,13 +418,12 @@ export function SignupForm() {
             />
 
             <Button
-              htmlType="submit"
-              variant="primary"
-              size="large"
+              type="submit"
+              variant="default"
               disabled={busy}
-              className="mt-1 w-full"
-              icon={isSubmitting ? <Loader2 size={16} className="animate-spin" /> : undefined}
+              className="mt-1 h-10 w-full text-sm"
             >
+              {isSubmitting && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
               {isSubmitting ? 'Verifying...' : 'Verify email'}
             </Button>
 
@@ -440,7 +435,7 @@ export function SignupForm() {
                   setCode('');
                   setStep('details');
                 }}
-                className="inline-flex items-center gap-1 font-medium text-[var(--theme-text-low)] transition-colors hover:text-[var(--theme-text-default)]"
+                className="inline-flex items-center gap-1 font-medium text-secondary transition-colors hover:text-primary"
               >
                 <ArrowLeft size={13} />
                 Change email
@@ -450,7 +445,7 @@ export function SignupForm() {
                 type="button"
                 onClick={handleResendCode}
                 disabled={resendCooldown > 0 || isSubmitting}
-                className="font-medium text-[var(--theme-text-brand)] transition-opacity hover:underline disabled:cursor-not-allowed disabled:text-[var(--theme-text-disabled)] disabled:no-underline"
+                className="font-medium text-accent transition-opacity hover:underline disabled:cursor-not-allowed disabled:text-disabled disabled:no-underline"
               >
                 {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
               </button>

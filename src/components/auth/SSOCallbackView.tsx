@@ -19,10 +19,10 @@ export function SSOCallbackView({ mode }: SSOCallbackViewProps) {
         role="status"
         aria-live="polite"
       >
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-neutral-default)]">
-          <Loader2 size={22} className="animate-spin text-[var(--theme-icon-brand)]" />
+        <div className="flex h-12 w-12 items-center justify-center rounded border border-subtle bg-surface">
+          <Loader2 size={22} className="animate-spin text-accent" aria-hidden="true" />
         </div>
-        <p className="text-xs text-[var(--theme-text-low)]">
+        <p className="text-xs text-secondary">
           Verifying credentials...
         </p>
         <div id="clerk-captcha" className="empty:hidden" />

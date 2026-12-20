@@ -1,8 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Mail } from 'lucide-react';
-import { Button } from '@/components/Button';
+import { ArrowLeft, Eye, EyeOff, Loader2, Mail } from 'lucide-react';
+import { Alert, Button, Input } from '@remos/ui';
 
 /**
  * Geometric Life Timeline brand mark echoing horizontal timeline spans + today diamond.
@@ -10,7 +10,7 @@ import { Button } from '@/components/Button';
 export function LifeTimelineLogo({ className = '' }: { className?: string }) {
   return (
     <div
-      className={`inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-default)] shadow-xs ${className}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded border border-default bg-desktop shadow-xs ${className}`}
       aria-hidden="true"
     >
       <svg
@@ -20,9 +20,9 @@ export function LifeTimelineLogo({ className = '' }: { className?: string }) {
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <rect x="2" y="3.5" width="9" height="2.75" rx="1.375" fill="var(--theme-button-brand-default)" />
-        <rect x="5.5" y="7.75" width="10.5" height="2.75" rx="1.375" fill="var(--theme-event-color-blue)" opacity="0.85" />
-        <rect x="2" y="12" width="6.5" height="2.75" rx="1.375" fill="var(--theme-event-color-green)" opacity="0.85" />
+        <rect x="2" y="3.5" width="9" height="2.75" rx="1.375" fill="var(--accent-solid)" />
+        <rect x="5.5" y="7.75" width="10.5" height="2.75" rx="1.375" fill="var(--category-blue)" opacity="0.85" />
+        <rect x="2" y="12" width="6.5" height="2.75" rx="1.375" fill="var(--category-green)" opacity="0.85" />
         <rect
           x="13.5"
           y="2.75"
@@ -30,7 +30,7 @@ export function LifeTimelineLogo({ className = '' }: { className?: string }) {
           height="3.2"
           rx="0.6"
           transform="rotate(45 13.5 2.75)"
-          fill="var(--theme-event-color-green)"
+          fill="var(--category-green)"
         />
       </svg>
     </div>
@@ -75,20 +75,17 @@ export function GoogleAuthButton({
 }: GoogleAuthButtonProps) {
   return (
     <Button
-      htmlType="button"
+      type="button"
       variant="secondary"
-      size="large"
       onClick={onClick}
       disabled={disabled || loading}
-      className="w-full"
-      icon={
-        loading ? (
-          <Loader2 size={18} className="animate-spin text-[var(--theme-icon-low)]" />
-        ) : (
-          <GoogleIcon />
-        )
-      }
+      className="h-10 w-full text-sm"
     >
+      {loading ? (
+        <Loader2 size={18} className="animate-spin text-tertiary" aria-hidden="true" />
+      ) : (
+        <GoogleIcon />
+      )}
       {loading ? 'Redirecting to Google...' : label}
     </Button>
   );
@@ -103,29 +100,13 @@ export function AuthAlert({ variant, message }: AuthAlertProps) {
   const isError = variant === 'error';
 
   return (
-    <div
+    <Alert
+      variant={isError ? 'danger' : 'success'}
       role={isError ? 'alert' : 'status'}
-      className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm ${
-        isError
-          ? 'border-[var(--theme-border-danger)] bg-[var(--theme-background-danger-default)] text-[var(--theme-text-danger)]'
-          : 'border-[var(--theme-border-success)] bg-[var(--theme-background-success-default)] text-[var(--theme-text-success)]'
-      }`}
+      className="rounded px-3.5 py-3 text-sm"
     >
-      {isError ? (
-        <AlertCircle
-          size={16}
-          className="mt-0.5 shrink-0 text-[var(--theme-icon-danger)]"
-          aria-hidden="true"
-        />
-      ) : (
-        <CheckCircle2
-          size={16}
-          className="mt-0.5 shrink-0 text-[var(--theme-icon-success)]"
-          aria-hidden="true"
-        />
-      )}
       <p className="leading-snug">{message}</p>
-    </div>
+    </Alert>
   );
 }
 
@@ -147,22 +128,6 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
     const inputId = id ?? generatedId;
     const hasError = Boolean(error);
 
-    const inputClasses = [
-      'w-full h-10 rounded-xl pl-4 pr-11 text-sm',
-      'bg-[var(--theme-background-input-default)]',
-      'text-[var(--theme-text-default)]',
-      'placeholder:text-[var(--theme-text-disabled)]',
-      'border',
-      hasError
-        ? 'border-[var(--theme-border-danger)] focus:ring-[var(--theme-border-danger)]'
-        : 'border-[var(--theme-border-neutral-default)] focus:border-[var(--theme-border-brand)] focus:ring-[var(--theme-border-brand)]',
-      'hover:bg-[var(--theme-background-input-hover)]',
-      'focus:outline-none focus:ring-2 focus:ring-offset-0',
-      'disabled:cursor-not-allowed disabled:opacity-60 disabled:bg-[var(--theme-background-disabled)]',
-      'transition-colors',
-      className,
-    ].join(' ');
-
     return (
       <div className="flex flex-col gap-1.5">
         {(label || labelRight) && (
@@ -170,7 +135,7 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
             {label && (
               <label
                 htmlFor={inputId}
-                className="text-sm font-medium text-[var(--theme-text-default)]"
+                className="text-sm font-medium text-primary"
               >
                 {label}
               </label>
@@ -178,29 +143,30 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputPro
             {labelRight}
           </div>
         )}
-        <div className="relative">
-          <input
-            ref={ref}
-            id={inputId}
-            type={visible ? 'text' : 'password'}
-            aria-invalid={hasError || undefined}
-            className={inputClasses}
-            {...rest}
-          />
-          <button
-            type="button"
-            onClick={() => setVisible((prev) => !prev)}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[var(--theme-icon-low)] transition-colors hover:bg-[var(--theme-background-neutral-hover)] hover:text-[var(--theme-icon-default)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-border-brand)]"
-            aria-label={visible ? 'Hide password' : 'Show password'}
-            aria-pressed={visible}
-          >
-            {visible ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
+        <Input
+          ref={ref}
+          id={inputId}
+          size="lg"
+          type={visible ? 'text' : 'password'}
+          invalid={hasError}
+          className={`text-sm ${className}`.trim()}
+          trailing={
+            <button
+              type="button"
+              onClick={() => setVisible((prev) => !prev)}
+              className="-mr-1 inline-flex items-center justify-center rounded p-1 text-tertiary transition-colors hover:bg-gray-a3 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              aria-label={visible ? 'Hide password' : 'Show password'}
+              aria-pressed={visible}
+            >
+              {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          }
+          {...rest}
+        />
         {(error || hint) && (
           <p
             className={`text-xs ${
-              error ? 'text-[var(--theme-text-danger)]' : 'text-[var(--theme-text-low)]'
+              error ? 'text-danger-text' : 'text-secondary'
             }`}
           >
             {error || hint}
@@ -294,7 +260,7 @@ export function OtpCodeInput({
     <div className="flex flex-col gap-1.5">
       <label
         htmlFor={`${groupId}-0`}
-        className="text-sm font-medium text-[var(--theme-text-default)]"
+        className="text-sm font-medium text-primary"
       >
         {label}
       </label>
@@ -318,15 +284,15 @@ export function OtpCodeInput({
             onChange={(e) => handleDigitChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             onPaste={handlePaste}
-            className={`h-12 w-full rounded-xl border text-center font-mono text-lg font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`h-12 w-full rounded border bg-input text-center font-mono text-lg font-semibold text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50 ${
               hasError
-                ? 'border-[var(--theme-border-danger)] bg-[var(--theme-background-input-default)] text-[var(--theme-text-high)] focus:ring-[var(--theme-border-danger)]'
-                : 'border-[var(--theme-border-neutral-default)] bg-[var(--theme-background-input-default)] text-[var(--theme-text-high)] hover:bg-[var(--theme-background-input-hover)] focus:border-[var(--theme-border-brand)] focus:ring-[var(--theme-border-brand)]'
+                ? 'border-danger-solid focus-visible:border-danger-solid focus-visible:ring-danger-solid'
+                : 'border-input hover:border-input-hover focus-visible:border-focus focus-visible:ring-focus'
             }`}
           />
         ))}
       </div>
-      {error && <p className="text-xs text-[var(--theme-text-danger)]">{error}</p>}
+      {error && <p className="text-xs text-danger-text">{error}</p>}
     </div>
   );
 }
@@ -357,39 +323,38 @@ export function MagicLinkSentPanel({
 }: MagicLinkSentPanelProps) {
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-low)] px-5 py-6 text-center">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--theme-border-brand)] bg-[var(--theme-background-brand-default)]">
-          <Mail size={20} className="text-[var(--theme-icon-brand)]" aria-hidden="true" />
+      <div className="flex flex-col items-center gap-3 rounded-window border border-subtle bg-panel px-5 py-6 text-center">
+        <div className="flex h-11 w-11 items-center justify-center rounded border border-accent-border bg-accent-bg">
+          <Mail size={20} className="text-accent" aria-hidden="true" />
         </div>
 
         <div className="space-y-1">
-          <p className="text-sm font-medium text-[var(--theme-text-high)]">{email}</p>
-          <p className="text-xs leading-relaxed text-[var(--theme-text-low)]">
+          <p className="text-sm font-medium text-primary">{email}</p>
+          <p className="text-xs leading-relaxed text-secondary">
             Click the magic link in your email to continue. This page will update automatically.
           </p>
         </div>
 
         {!isExpired && (
           <div
-            className="mt-1 inline-flex items-center gap-2 rounded-full border border-[var(--theme-border-neutral-default)] bg-[var(--theme-elevation-default)] px-3 py-1 text-xs text-[var(--theme-text-low)]"
+            className="mt-1 inline-flex items-center gap-2 rounded-full border border-subtle bg-desktop px-3 py-1 text-xs text-secondary"
             role="status"
             aria-live="polite"
           >
-            <Loader2 size={12} className="animate-spin text-[var(--theme-icon-brand)]" />
+            <Loader2 size={12} className="animate-spin text-accent" aria-hidden="true" />
             <span>Waiting for verification</span>
           </div>
         )}
       </div>
 
       <Button
-        htmlType="button"
-        variant={isExpired ? 'primary' : 'secondary'}
-        size="large"
+        type="button"
+        variant={isExpired ? 'default' : 'secondary'}
         onClick={onResend}
         disabled={resendCooldown > 0 || isResending}
-        className="w-full"
-        icon={isResending ? <Loader2 size={16} className="animate-spin" /> : undefined}
+        className="h-10 w-full text-sm"
       >
+        {isResending && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
         {isResending
           ? 'Sending new link...'
           : resendCooldown > 0
@@ -401,7 +366,7 @@ export function MagicLinkSentPanel({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1 font-medium text-[var(--theme-text-low)] transition-colors hover:text-[var(--theme-text-default)]"
+          className="inline-flex items-center gap-1 font-medium text-secondary transition-colors hover:text-primary"
         >
           <ArrowLeft size={13} />
           {backLabel}
@@ -411,7 +376,7 @@ export function MagicLinkSentPanel({
           <button
             type="button"
             onClick={secondaryAction.onClick}
-            className="font-medium text-[var(--theme-text-brand)] transition-opacity hover:underline hover:opacity-90"
+            className="font-medium text-accent transition-opacity hover:underline hover:opacity-90"
           >
             {secondaryAction.label}
           </button>
