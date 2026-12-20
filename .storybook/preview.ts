@@ -1,8 +1,9 @@
 import type { Preview, ReactRenderer } from '@storybook/nextjs-vite';
 import type { DecoratorFunction } from 'storybook/internal/types';
 import React, { useEffect } from 'react';
-import { applyThemeCssVars } from '@remos/ui/theme/script';
+import { THEME_STORAGE_KEY, THEME_VARS_CACHE_KEY } from '@remos/ui/theme/script';
 import '../src/app/globals.css';
+import { ThemeProvider } from '../src/contexts/ThemeContext';
 import { LIFE_DEFAULT_THEME } from '../src/lib/theme';
 
 function ThemeWrapper({
@@ -12,26 +13,39 @@ function ThemeWrapper({
   theme: string;
   children: React.ReactNode;
 }) {
+  // Remos prioritizes stored themes over defaultTheme. Clear any theme saved
+  // by a story's ProfileMenu whenever a story mounts or the toolbar toggles so
+  // the Light/Dark toolbar control always wins, while in-story ProfileMenu
+  // interactions still work live until the next toggle or story switch.
   useEffect(() => {
-    // Same engine the app uses: Remos writes `.dark`, data attributes and
-    // every CSS variable that remos-bridge.css maps onto `--theme-*`.
-    applyThemeCssVars(
-      document.documentElement,
-      { ...LIFE_DEFAULT_THEME, mode: theme === 'dark' ? 'dark' : 'light' }
-    );
+    try {
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+      window.localStorage.removeItem(THEME_VARS_CACHE_KEY);
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: null })
+      );
+    } catch {
+      // Ignore storage access errors in restricted preview frames.
+    }
   }, [theme]);
 
   return React.createElement(
-    'div',
+    ThemeProvider,
     {
-      style: {
-        padding: '2rem',
-        backgroundColor: 'var(--theme-elevation-default)',
-        minHeight: '100vh',
-        transition: 'background-color 0.2s ease',
-      },
+      defaultTheme: { ...LIFE_DEFAULT_THEME, mode: theme === 'dark' ? 'dark' : 'light' },
     },
-    children
+    React.createElement(
+      'div',
+      {
+        style: {
+          padding: '2rem',
+          backgroundColor: 'var(--theme-elevation-default)',
+          minHeight: '100vh',
+          transition: 'background-color 0.2s ease',
+        },
+      },
+      children
+    )
   );
 }
 
