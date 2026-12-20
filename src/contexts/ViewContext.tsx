@@ -11,7 +11,7 @@ import React, {
 } from 'react';
 import { ViewType, FilterState, TimelineZoomLevel } from '@/types/goals';
 
-const ZOOM_LEVELS: TimelineZoomLevel[] = [
+export const ZOOM_LEVELS: TimelineZoomLevel[] = [
   { scale: 0.5, label: 'Year', minGridUnit: 'year' },
   { scale: 2, label: 'Quarter', minGridUnit: 'quarter' },
   { scale: 8, label: 'Month', minGridUnit: 'month' },
@@ -22,7 +22,7 @@ const ZOOM_LEVELS: TimelineZoomLevel[] = [
 const MIN_SCALE = ZOOM_LEVELS[0].scale;
 const MAX_SCALE = ZOOM_LEVELS[ZOOM_LEVELS.length - 1].scale;
 
-interface ViewContextType {
+export interface ViewContextType {
   currentView: ViewType;
   setCurrentView: (view: ViewType) => void;
   filters: FilterState;
@@ -37,7 +37,7 @@ interface ViewContextType {
   zoomLevels: TimelineZoomLevel[];
 }
 
-const ViewContext = createContext<ViewContextType | undefined>(undefined);
+export const ViewContext = createContext<ViewContextType | undefined>(undefined);
 
 const defaultFilters: FilterState = {
   tags: [],
