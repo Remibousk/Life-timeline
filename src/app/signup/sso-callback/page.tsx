@@ -1,7 +1,5 @@
-'use client';
+import { SSOCallbackView } from '@/components/auth/SSOCallbackView';
 
-import { AuthenticateWithRedirectCallback } from '@clerk/nextjs';
-
-export default function SSOCallbackPage() {
-  return <AuthenticateWithRedirectCallback />;
+export default function SignupSSOCallbackPage() {
+  return <SSOCallbackView mode="signup" />;
 }
