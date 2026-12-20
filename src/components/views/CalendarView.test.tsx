@@ -112,8 +112,12 @@ describe('CalendarView', () => {
       </MockAppProviders>
     );
 
+    // Wait until the mocked /api/calendar/events fetch resolves and applies syncedTaskIds
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: 'Half Marathon Training Block' }).length).toBeGreaterThan(0);
+      const syncedChip = screen.getAllByRole('button', {
+        name: 'Launch Remos Design System',
+      })[0];
+      expect(syncedChip.className).toContain('bg-[var(--category-purple-20)]');
     });
 
     // Local green task uses theme-adaptive --category-green tokens (not raw #4A8336)
@@ -123,12 +127,6 @@ describe('CalendarView', () => {
     expect(greenChip.getAttribute('style')).toContain('var(--category-green-20)');
     expect(greenChip.getAttribute('style')).toContain('var(--category-green)');
     expect(greenChip.getAttribute('style')).not.toContain('#4A8336');
-
-    // Synced task uses Remos purple category alpha token
-    const syncedChip = screen.getAllByRole('button', {
-      name: 'Launch Remos Design System',
-    })[0];
-    expect(syncedChip.className).toContain('bg-[var(--category-purple-20)]');
   });
 
   it('displays a warning Alert banner when Google Calendar returns 403', async () => {
