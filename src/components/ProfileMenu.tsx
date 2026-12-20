@@ -1,114 +1,86 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { Sun, Moon, Monitor } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { UserButton, useUser } from '@clerk/nextjs';
+import {
+  ButtonGroup,
+  IconButton,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  ThemeSwitcherControls,
+  useThemeSwitcherControls,
+  type ButtonGroupOption,
+} from '@remos/ui';
 import { useTheme } from '@/contexts/ThemeContext';
 
-type ThemeOption = 'light' | 'dark' | 'system';
+type ThemeMode = 'light' | 'dark' | 'system';
 
-const themeOptions: { value: ThemeOption; icon: React.ReactNode; label: string }[] = [
-  { value: 'light', icon: <Sun size={14} />, label: 'Light' },
-  { value: 'dark', icon: <Moon size={14} />, label: 'Dark' },
-  { value: 'system', icon: <Monitor size={14} />, label: 'System' },
+const MODE_OPTIONS: ButtonGroupOption<ThemeMode>[] = [
+  { value: 'light', label: 'Light', icon: <Sun aria-hidden className="size-3.5" /> },
+  { value: 'dark', label: 'Dark', icon: <Moon aria-hidden className="size-3.5" /> },
+  { value: 'system', label: 'System', icon: <Monitor aria-hidden className="size-3.5" /> },
 ];
 
+const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
+  light: Sun,
+  dark: Moon,
+  system: Monitor,
+};
+
 export function ProfileMenu() {
-  const [isThemeOpen, setIsThemeOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
   const { theme, setTheme } = useTheme();
+  const { controls } = useThemeSwitcherControls();
   const { isSignedIn } = useUser();
 
-  // Close menu when clicking outside
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsThemeOpen(false);
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  // Close menu on Escape key
-  useEffect(() => {
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setIsThemeOpen(false);
-      }
-    }
-
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, []);
+  // Mode gets its own segmented control; the rest stay as compact dropdowns.
+  const pickerControls = controls.filter((control) => control.id !== 'mode');
+  const ModeIcon = MODE_ICONS[theme];
 
   return (
-    <div ref={menuRef} className="flex items-center gap-3">
-      {/* Theme Toggle */}
-      <div className="relative">
-        <button
-          onClick={() => setIsThemeOpen(!isThemeOpen)}
-          className="p-2 rounded-lg 
-            hover:bg-[var(--theme-background-neutral-hover)] 
-            active:bg-[var(--theme-background-neutral-pressed)]
-            text-[var(--theme-text-default)]
-            transition-colors"
-          aria-label="Change theme"
-        >
-          {theme === 'dark' ? (
-            <Moon size={18} className="text-[var(--theme-icon-default)]" />
-          ) : theme === 'light' ? (
-            <Sun size={18} className="text-[var(--theme-icon-default)]" />
-          ) : (
-            <Monitor size={18} className="text-[var(--theme-icon-default)]" />
-          )}
-        </button>
-
-        {/* Theme Dropdown */}
-        {isThemeOpen && (
-          <div 
-            className="absolute left-0 mt-2 w-36 rounded-xl 
-              bg-[var(--theme-elevation-medium)] 
-              border border-[var(--theme-border-neutral-default)]
-              shadow-lg z-50 overflow-hidden p-1"
-            role="menu"
+    <div className="flex items-center gap-3">
+      <Popover>
+        <PopoverTrigger asChild>
+          <IconButton
+            variant="ghost"
+            aria-label="Theme settings"
+            data-testid="profile-theme-trigger"
           >
-            {themeOptions.map((option) => (
-              <button
-                key={option.value}
-                onClick={() => {
-                  setTheme(option.value);
-                  setIsThemeOpen(false);
-                }}
-                className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors
-                  ${theme === option.value 
-                    ? 'bg-[var(--theme-background-neutral-pressed)] text-[var(--theme-text-high)]' 
-                    : 'text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)]'
-                  }`}
-                role="menuitem"
-              >
-                <span className={theme === option.value ? 'text-[var(--theme-icon-brand)]' : 'text-[var(--theme-icon-default)]'}>
-                  {option.icon}
+            <ModeIcon aria-hidden className="text-secondary" />
+          </IconButton>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 p-3">
+          <p className="type-xs mb-2 font-medium text-secondary">Appearance</p>
+          <ButtonGroup
+            size="sm"
+            ariaLabel="Appearance mode"
+            value={theme}
+            onChange={setTheme}
+            options={MODE_OPTIONS}
+            className="w-full [&>button]:flex-1"
+          />
+          <div className="mt-3 flex flex-col gap-1.5">
+            {pickerControls.map((control) => (
+              <div key={control.id} className="flex items-center gap-2">
+                <span aria-hidden className="type-xs w-[4.5rem] shrink-0 text-secondary">
+                  {control.label}
                 </span>
-                <span>{option.label}</span>
-              </button>
+                <div role="group" aria-label={control.label} className="min-w-0 flex-1">
+                  <ThemeSwitcherControls controls={[control]} testIdPrefix="profile-theme" />
+                </div>
+              </div>
             ))}
           </div>
-        )}
-      </div>
+        </PopoverContent>
+      </Popover>
 
-      {/* Clerk User Button */}
       {isSignedIn && (
-        <UserButton 
+        <UserButton
           appearance={{
             elements: {
-              avatarBox: "w-8 h-8",
-              userButtonPopoverCard: "bg-[var(--theme-elevation-medium)] border border-[var(--theme-border-neutral-default)]",
-              userButtonPopoverActionButton: "text-[var(--theme-text-default)] hover:bg-[var(--theme-background-neutral-hover)]",
-              userButtonPopoverActionButtonText: "text-[var(--theme-text-default)]",
-              userButtonPopoverFooter: "hidden",
-            }
+              avatarBox: 'w-8 h-8',
+              userButtonPopoverFooter: 'hidden',
+            },
           }}
         />
       )}
